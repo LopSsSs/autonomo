@@ -3,23 +3,34 @@ export type MovimientoBanco = { cuenta: string | null; fecha: string; importe: n
 
 /** "1.234,56" · "-1234.56" · "1 234,56 €" → número */
 export function parseNumeroES(s: string): number {
-  let t = s.replace(/[^\d,.\-+]/g, "");
-  if (!t) return NaN;
+  const bruto = s.trim();
+  // negativos: «-5», «−5» (menos tipográfico), «(5)» y el signo detrás típico de algunos bancos «5-»
+  const negativo = /^[-−–(]/.test(bruto) || /[-−–)]$/.test(bruto);
+  let t = bruto.replace(/[^\d,.]/g, "");
+  if (!/\d/.test(t)) return NaN;
   const coma = t.lastIndexOf(","), punto = t.lastIndexOf(".");
   if (coma > punto) t = t.replace(/\./g, "").replace(",", ".");
   else if (punto > coma && coma !== -1) t = t.replace(/,/g, "");
-  else if (coma !== -1) t = t.replace(",", ".");
-  return Number(t);
+  else if (coma !== -1) t = /^\d{1,3}(,\d{3})+$/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ""); // «1.234» y «1.234.567» son miles en español
+  const n = Number(t);
+  return Number.isFinite(n) ? (negativo ? -n : n) : NaN;
 }
-/** dd/mm/aaaa · dd-mm-aa · aaaa-mm-dd → ISO */
+function fechaIso(y: number, mes: number, dia: number): string | null {
+  if (mes < 1 || mes > 12 || dia < 1) return null;
+  const maxDia = new Date(Date.UTC(y, mes, 0)).getUTCDate();
+  if (dia > maxDia) return null;
+  return `${String(y).padStart(4, "0")}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+}
+/** dd/mm/aaaa · dd-mm-aa · aaaa-mm-dd → ISO (null si no existe en el calendario) */
 export function parseFechaES(s: string): string | null {
   const t = s.trim();
-  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = /^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})/.exec(t);
+  let m = /^(\d{4})-(\d{2})-(\d{2})(?!\d)/.exec(t);
+  if (m) return fechaIso(Number(m[1]), Number(m[2]), Number(m[3]));
+  m = /^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4}|\d{2})(?!\d)/.exec(t);
   if (!m) return null;
   const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-  return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return fechaIso(y, Number(m[2]), Number(m[1]));
 }
 function dividir(linea: string, sep: string): string[] {
   const out: string[] = []; let cur = ""; let q = false;
@@ -55,9 +66,10 @@ export function parseNorma43(texto: string): MovimientoBanco[] {
     if (t === "11") cuenta = `${l.slice(2, 6)}${l.slice(6, 10)}${l.slice(10, 20)}`;
     else if (t === "22") {
       const f = l.slice(10, 16);
-      const fecha = `${Number(f.slice(0, 2)) < 70 ? 20 : 19}${f.slice(0, 2)}-${f.slice(2, 4)}-${f.slice(4, 6)}`;
+      if (!/^\d{6}$/.test(f) || !/^\d{14}$/.test(l.slice(28, 42))) continue; // registro malformado o importe en blanco
+      const fecha = fechaIso(Number(f.slice(0, 2)) < 70 ? 2000 + Number(f.slice(0, 2)) : 1900 + Number(f.slice(0, 2)), Number(f.slice(2, 4)), Number(f.slice(4, 6)));
+      if (!fecha) continue;
       const cent = Number(l.slice(28, 42));
-      if (!Number.isFinite(cent)) continue;
       res.push({ cuenta, fecha, importe: (l.slice(27, 28) === "1" ? -1 : 1) * cent / 100, concepto: "", referencia: `${l.slice(42, 52).trim()} ${l.slice(52, 64).trim()}`.trim() });
     } else if (t === "23" && res.length) {
       res[res.length - 1].concepto = `${res[res.length - 1].concepto} ${l.slice(4, 80).trim()}`.trim();
