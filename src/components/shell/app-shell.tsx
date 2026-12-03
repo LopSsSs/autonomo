@@ -1,0 +1,108 @@
+"use client";
+import * as React from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, Menu } from "lucide-react";
+import { NAV } from "./nav";
+import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
+import { Modal } from "@/components/glass";
+import { cn } from "@/lib/utils";
+
+function activo(path: string, href: string) {
+  return path === href || path.startsWith(href + "/");
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  const router = useRouter();
+  const sb = useSupabase();
+  const { empresa, email } = useEmpresa();
+  const [mas, setMas] = React.useState(false);
+
+  async function salir() {
+    await sb.auth.signOut();
+    router.push("/login");
+    router.refresh();
+  }
+  const principales = NAV.filter((n) => n.principal);
+
+  return (
+    <div className="min-h-dvh">
+      <div className="app-backdrop" aria-hidden />
+      {/* Barra lateral (escritorio) */}
+      <aside className="glass-sidebar fixed bottom-4 left-4 top-4 z-30 hidden w-[17rem] flex-col p-4 lg:flex">
+        <Link href="/panel" className="mb-5 flex items-center gap-3 px-2 pt-1">
+          <span className="logo-chico !h-11 !w-9" />
+          <div className="leading-tight">
+            <div className="font-display text-xl tracking-tight">LOPS</div>
+            <div className="text-[11px] text-muted-foreground">ERP para autónomos</div>
+          </div>
+        </Link>
+        <nav className="flex flex-1 flex-col gap-1">
+          {NAV.map((n) => {
+            const a = activo(path, n.href);
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                className={cn(
+                  "flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition",
+                  a ? "bg-white/15 text-white shadow-int" : "text-muted-foreground hover:bg-white/8 hover:text-white",
+                )}
+                style={a ? { boxShadow: "inset 0 1px 0 rgba(255,255,255,.3), 0 0 18px -4px rgba(249,115,22,.5)" } : undefined}
+              >
+                <n.icon className={cn("h-[18px] w-[18px]", a && "text-naranja-300")} />
+                {n.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="glass-divider my-3" />
+        <div className="px-2 text-xs">
+          <div className="truncate font-semibold">{empresa.razon_social}</div>
+          <div className="truncate text-muted-foreground">{email}</div>
+        </div>
+        <button onClick={salir} className="mt-3 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm text-muted-foreground transition hover:bg-white/8 hover:text-white">
+          <LogOut className="h-4 w-4" /> Cerrar sesión
+        </button>
+      </aside>
+
+      {/* Cabecera móvil */}
+      <header className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 lg:hidden">
+        <Link href="/panel" className="flex items-center gap-2">
+          <span className="logo-chico" />
+          <span className="font-display text-lg">LOPS</span>
+        </Link>
+        <span className="max-w-[55%] truncate text-xs text-muted-foreground">{empresa.razon_social}</span>
+      </header>
+
+      <main className="relative px-4 pb-32 pt-2 lg:ml-[18.5rem] lg:px-8 lg:pb-10 lg:pt-8">
+        <div className="mx-auto max-w-6xl animate-aparecer">{children}</div>
+      </main>
+
+      {/* Barra inferior flotante (móvil) */}
+      <nav className="glass-nav lg:hidden" aria-label="Navegación principal">
+        {principales.map((n) => (
+          <Link key={n.href} href={n.href} className="glass-nav-item" data-active={activo(path, n.href)}>
+            <span className="icono"><n.icon className="h-5 w-5" /></span>
+            {n.label}
+          </Link>
+        ))}
+        <button className="glass-nav-item" onClick={() => setMas(true)} data-active={!principales.some((n) => activo(path, n.href))}>
+          <span className="icono"><Menu className="h-5 w-5" /></span>
+          Más
+        </button>
+      </nav>
+      <Modal open={mas} onClose={() => setMas(false)} title="Menú" size="sm">
+        <div className="grid grid-cols-2 gap-2">
+          {NAV.filter((n) => !n.principal).map((n) => (
+            <Link key={n.href} href={n.href} onClick={() => setMas(false)} className="glass-btn !justify-start">
+              <n.icon className="h-4 w-4" /> {n.label}
+            </Link>
+          ))}
+          <button onClick={salir} className="glass-btn !justify-start"><LogOut className="h-4 w-4" /> Salir</button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

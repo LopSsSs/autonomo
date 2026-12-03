@@ -1,0 +1,278 @@
+import { r2 } from "@/lib/utils";
+import { ivasDeGasto } from "./iva";
+import type {
+  Entrada100,
+  Entrada130,
+  FacturaEmitida,
+  GastoRecibido,
+  Modelo100,
+  Modelo130,
+  ResultadoRegla70,
+  Tramo,
+  Trimestre,
+} from "./types";
+import { aCentimos, anioDe, deCentimos, hastaTrimestre } from "./util";
+
+/* ======================= Constantes ======================= */
+
+/** Gastos de difícil justificación (estimación directa simplificada): 5 % del rendimiento previo, máx. 2.000 €/año. */
+export const DIFICIL_JUSTIFICACION_PCT = 5;
+export const DIFICIL_JUSTIFICACION_MAX = 2000;
+/** Tipo del pago fraccionado del modelo 130. */
+export const PAGO_FRACCIONADO_PCT = 20;
+/** Umbral de la regla del 70 %. */
+export const REGLA_70_PCT = 70;
+/** Mínimo personal del contribuyente (sin ajustes por edad, discapacidad ni descendientes). */
+export const MINIMO_PERSONAL = 5550;
+
+/**
+ * Escala estatal general del IRPF (art. 63 LIRPF), base liquidable general. EDITABLE:
+ * si el legislador cambia los tramos basta con actualizar este objeto.
+ */
+export const ESCALA_ESTATAL_GENERAL: Tramo[] = [
+  { desde: 0, hasta: 12450, tipo: 9.5 },
+  { desde: 12450, hasta: 20200, tipo: 12 },
+  { desde: 20200, hasta: 35200, tipo: 15 },
+  { desde: 35200, hasta: 60000, tipo: 18.5 },
+  { desde: 60000, hasta: 300000, tipo: 22.5 },
+  { desde: 300000, hasta: null, tipo: 24.5 },
+];
+
+/**
+ * Escala autonómica SUPLETORIA (art. 74 LIRPF), aplicable cuando la comunidad no aprueba la suya.
+ * Cada comunidad autónoma tiene la suya: sustitúyase aquí (o pásese en `Entrada100.escalaAutonomica`)
+ * para afinar la previsión.
+ */
+export const ESCALA_AUTONOMICA_SUPLETORIA: Tramo[] = [
+  { desde: 0, hasta: 12450, tipo: 9.5 },
+  { desde: 12450, hasta: 20200, tipo: 12 },
+  { desde: 20200, hasta: 35200, tipo: 15 },
+  { desde: 35200, hasta: 60000, tipo: 18.5 },
+  { desde: 60000, hasta: 300000, tipo: 22.5 },
+  { desde: 300000, hasta: null, tipo: 24.5 },
+];
+
+/* ======================= Acumulados del ejercicio ======================= */
+
+/** Ingresos íntegros (bases, sin IVA) del año hasta el trimestre indicado. Las rectificativas restan. */
+export function ingresosAcumulados(facturas: FacturaEmitida[], anio: number, trimestre: Trimestre = 4): number {
+  let c = 0;
+  for (const f of facturas) {
+    if (!hastaTrimestre(f.fecha, anio, trimestre)) continue;
+    for (const l of f.lineas) c += aCentimos(l.base);
+  }
+  return deCentimos(c);
+}
+
+/** Retenciones de IRPF soportadas (practicadas por los clientes) en el año hasta el trimestre. */
+export function retencionesAcumuladas(facturas: FacturaEmitida[], anio: number, trimestre: Trimestre = 4): number {
+  let c = 0;
+  for (const f of facturas) {
+    if (!hastaTrimestre(f.fecha, anio, trimestre)) continue;
+    for (const l of f.lineas) c += aCentimos(l.retencion);
+  }
+  return deCentimos(c);
+}
+
+/**
+ * Gasto deducible en IRPF de un gasto concreto:
+ *   (base + recargo + IVA no recuperable) × deducible_pct / 100
+ * Es 0 si no está afecto a la actividad, si es un bien de inversión (se amortiza) o si es la
+ * cuota de autónomos (se computa aparte como `cuotaRETA`). El IVA que no se puede deducir
+ * (tickets, no deducible) forma parte del gasto; el autorrepercutido (ROI/ISP) se recupera.
+ */
+export function gastoDeducibleIRPF(g: GastoRecibido): number {
+  if (!g.afecto_actividad || g.es_bien_inversion || g.categoria === "cuota_autonomo") return 0;
+  const autorepercutido = g.operacion === "intracomunitaria_roi" || g.operacion === "inversion_sujeto_pasivo";
+  const cuotaIva = autorepercutido ? 0 : ivasDeGasto(g).reduce((s, i) => s + aCentimos(i.cuota), 0);
+  const ivaRecuperable = g.iva_deducible && g.tipo_documento === "factura_completa";
+  const bruto = aCentimos(g.base_imponible) + aCentimos(g.recargo_eq) + (ivaRecuperable ? 0 : cuotaIva);
+  const pct = Math.min(100, Math.max(0, g.deducible_pct));
+  return r2((deCentimos(bruto) * pct) / 100);
+}
+
+/** Gastos deducibles (sin RETA ni amortizaciones) del año hasta el trimestre. */
+export function gastosAcumulados(gastos: GastoRecibido[], anio: number, trimestre: Trimestre = 4): number {
+  let c = 0;
+  for (const g of gastos) {
+    if (!hastaTrimestre(g.fecha, anio, trimestre)) continue;
+    c += aCentimos(gastoDeducibleIRPF(g));
+  }
+  return deCentimos(c);
+}
+
+/* ======================= Regla del 70 % ======================= */
+
+/**
+ * REGLA DEL 70 %: están exentos de presentar el 130 quienes en el año ANTERIOR tuvieron
+ * ≥ 70 % de los ingresos profesionales con retención de IRPF.
+ *   exento ⇔ conRetencion × 100 ≥ ingresosProfesionales × 70   (comparado en céntimos enteros)
+ */
+export function regla70(ingresosProfesionalesAnioAnterior: number, conRetencion: number): ResultadoRegla70 {
+  const total = aCentimos(ingresosProfesionalesAnioAnterior);
+  const ret = aCentimos(conRetencion);
+  const exento = total > 0 && ret * 100 >= total * REGLA_70_PCT;
+  const porcentaje = total > 0 ? Math.round((ret * 10000) / total) / 100 : 0;
+  // (ret + x) ≥ 0,7 (total + x)  ⇒  x ≥ (70·total − 100·ret) / 30
+  const falta = exento || total <= 0 ? 0 : Math.ceil((REGLA_70_PCT * total - 100 * ret) / (100 - REGLA_70_PCT));
+  return {
+    ingresosProfesionales: deCentimos(total),
+    conRetencion: deCentimos(ret),
+    porcentaje,
+    exento,
+    faltaParaExencion: deCentimos(falta),
+  };
+}
+
+/** Ingresos profesionales de un año y la parte que llevó retención (línea con irpf_pct > 0). */
+export function ingresosProfesionales(facturas: FacturaEmitida[], anio: number): { total: number; conRetencion: number } {
+  let total = 0;
+  let con = 0;
+  for (const f of facturas) {
+    if (anioDe(f.fecha) !== anio) continue;
+    for (const l of f.lineas) {
+      if (l.profesional === false) continue;
+      const b = aCentimos(l.base);
+      total += b;
+      if (l.irpf_pct > 0) con += b;
+    }
+  }
+  return { total: deCentimos(total), conRetencion: deCentimos(con) };
+}
+
+/**
+ * Regla del 70 % para un ejercicio: `anterior` decide la exención de este año;
+ * `actual` es el porcentaje en tiempo real del año en curso (determinará el año siguiente).
+ */
+export function regla70Ejercicio(facturas: FacturaEmitida[], anio: number): { anterior: ResultadoRegla70; actual: ResultadoRegla70 } {
+  const ant = ingresosProfesionales(facturas, anio - 1);
+  const act = ingresosProfesionales(facturas, anio);
+  return { anterior: regla70(ant.total, ant.conRetencion), actual: regla70(act.total, act.conRetencion) };
+}
+
+/* ======================= Modelo 130 ======================= */
+
+function dificilJustificacion(previoCent: number, activo: boolean): number {
+  if (!activo || previoCent <= 0) return 0;
+  const cinco = Math.round((previoCent * DIFICIL_JUSTIFICACION_PCT) / 100);
+  return Math.min(cinco, DIFICIL_JUSTIFICACION_MAX * 100);
+}
+
+/**
+ * MODELO 130 (pago fraccionado, estimación directa), siempre ACUMULADO desde el 1 de enero:
+ *   previo   = ingresos − gastos − cuota RETA − amortizaciones
+ *   difícil  = 5 % × previo (máx. 2.000 €) si se opta y previo > 0
+ *   neto     = previo − difícil
+ *   cuota    = 20 % × neto (0 si neto ≤ 0)
+ *   resultado = cuota − retenciones soportadas − pagos de trimestres anteriores
+ * Si el resultado es negativo se ingresa 0 y el exceso queda como arrastre informativo.
+ * Si aplica la regla del 70 % no hay obligación de presentar (aIngresar = 0).
+ */
+export function modelo130(e: Entrada130): Modelo130 {
+  const ingresos = aCentimos(e.ingresos);
+  const gastosTot = aCentimos(e.gastos) + aCentimos(e.cuotaRETA) + aCentimos(e.amortizaciones);
+  const previo = ingresos - gastosTot;
+  const dificil = dificilJustificacion(previo, e.dificilJustificacion);
+  const neto = previo - dificil;
+  const cuota20 = neto > 0 ? Math.round((neto * PAGO_FRACCIONADO_PCT) / 100) : 0;
+  const bruto = cuota20 - aCentimos(e.retencionesSoportadas) - aCentimos(e.pagosPrevios);
+  const teorico = Math.max(0, bruto);
+  const exento = e.regla70?.exento === true;
+  const avisos: string[] = [];
+
+  if (exento) {
+    avisos.push(
+      `Exento de presentar el modelo 130: el ${e.regla70?.porcentaje.toLocaleString("es-ES")} % de tus ingresos profesionales del año anterior llevó retención (regla del 70 %).`,
+    );
+  }
+  if (neto <= 0) avisos.push("El rendimiento neto acumulado es negativo o cero: no hay pago fraccionado.");
+  if (bruto < 0) avisos.push("Las retenciones y pagos previos superan el 20 %: resultado 0 y el exceso se arrastra.");
+  if (e.dificilJustificacion && dificil >= DIFICIL_JUSTIFICACION_MAX * 100) {
+    avisos.push("Gastos de difícil justificación limitados al máximo de 2.000 €.");
+  }
+
+  return {
+    anio: e.anio,
+    trimestre: e.trimestre,
+    ingresos: deCentimos(ingresos),
+    gastosTotales: deCentimos(gastosTot),
+    rendimientoPrevio: deCentimos(previo),
+    dificilJustificacion: deCentimos(dificil),
+    rendimientoNeto: deCentimos(neto),
+    cuota20: deCentimos(cuota20),
+    retencionesSoportadas: r2(e.retencionesSoportadas),
+    pagosPrevios: r2(e.pagosPrevios),
+    resultadoBruto: deCentimos(bruto),
+    aIngresarTeorico: deCentimos(teorico),
+    aIngresar: exento ? 0 : deCentimos(teorico),
+    arrastre: bruto < 0 ? deCentimos(-bruto) : 0,
+    exentoRegla70: exento,
+    avisos,
+  };
+}
+
+/* ======================= Modelo 100 (previsión) ======================= */
+
+/** Aplica una escala progresiva por tramos a una base (en euros). */
+export function aplicarEscala(base: number, escala: Tramo[]): number {
+  if (base <= 0) return 0;
+  let total = 0;
+  for (const t of escala) {
+    if (base <= t.desde) break;
+    const hasta = t.hasta === null ? base : Math.min(base, t.hasta);
+    total += ((hasta - t.desde) * t.tipo) / 100;
+  }
+  return r2(total);
+}
+
+/**
+ * MODELO 100 — PREVISIÓN (ESTIMACIÓN) de la renta anual de un autónomo en directa simplificada:
+ *   rendimiento neto = ingresos − gastos − RETA − amortizaciones − difícil justificación (5 %, máx. 2.000 €)
+ *   base liquidable  = rendimiento neto − otras reducciones (≥ 0)
+ *   cuota íntegra    = [escala estatal(base) − escala estatal(mínimo)] + [escala autonómica(base) − escala autonómica(mínimo)]
+ *   resultado        = cuota íntegra − retenciones − pagos fraccionados   (positivo ingresar, negativo devolver)
+ * No incluye deducciones, otras rentas ni circunstancias familiares más allá del mínimo indicado.
+ */
+export function modelo100(e: Entrada100): Modelo100 {
+  const ingresos = aCentimos(e.ingresos);
+  const gastosTot = aCentimos(e.gastos) + aCentimos(e.cuotaRETA) + aCentimos(e.amortizaciones);
+  const previo = ingresos - gastosTot;
+  const dificil = dificilJustificacion(previo, e.dificilJustificacion);
+  const neto = previo - dificil;
+  const reducciones = aCentimos(Math.max(0, e.otrasReducciones ?? 0));
+  const baseLiq = Math.max(0, neto - reducciones);
+  const minimo = e.minimoPersonalFamiliar ?? MINIMO_PERSONAL;
+  const estatal = e.escalaEstatal ?? ESCALA_ESTATAL_GENERAL;
+  const autonomica = e.escalaAutonomica ?? ESCALA_AUTONOMICA_SUPLETORIA;
+  const base = deCentimos(baseLiq);
+
+  const cuotaEst = Math.max(0, aplicarEscala(base, estatal) - aplicarEscala(minimo, estatal));
+  const cuotaAut = Math.max(0, aplicarEscala(base, autonomica) - aplicarEscala(minimo, autonomica));
+  const integra = aCentimos(cuotaEst) + aCentimos(cuotaAut);
+  const resultado = integra - aCentimos(e.retenciones) - aCentimos(e.pagosFraccionados);
+
+  const avisos = [
+    "ESTIMACIÓN orientativa: no incluye deducciones, otras rentas ni circunstancias personales. Revísala con tu gestoría.",
+    "Escala autonómica supletoria: cada comunidad autónoma aprueba la suya.",
+  ];
+  if (neto < 0) avisos.push("Rendimiento neto negativo: sin cuota íntegra.");
+
+  return {
+    esEstimacion: true,
+    anio: e.anio,
+    ingresos: deCentimos(ingresos),
+    gastosTotales: deCentimos(gastosTot),
+    rendimientoPrevio: deCentimos(previo),
+    dificilJustificacion: deCentimos(dificil),
+    rendimientoNeto: deCentimos(neto),
+    baseLiquidable: base,
+    cuotaEstatal: cuotaEst,
+    cuotaAutonomica: cuotaAut,
+    cuotaIntegra: deCentimos(integra),
+    retenciones: r2(e.retenciones),
+    pagosFraccionados: r2(e.pagosFraccionados),
+    resultado: deCentimos(resultado),
+    tipoMedio: base > 0 ? Math.round((integra / 100 / base) * 10000) / 100 : 0,
+    avisos,
+  };
+}

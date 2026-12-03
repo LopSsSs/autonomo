@@ -1,0 +1,29 @@
+# dependencias y builds
+node_modules
+.next
+out
+build
+dist
+coverage
+*.tsbuildinfo
+next-env.d.ts
+
+# secretos y entorno
+.env
+.env.*
+!.env.example
+.env.local
+.env.*.local
+*.pem
+*.key
+.vercel
+.netlify
+
+# temporales y logs
+*.log
+dev.log
+start.log
+.DS_Store
+Thumbs.db
+tmp
+.tmp

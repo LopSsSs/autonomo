@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOPS ERP · Vista previa de diseño (Fase 1)</title>
+<style>
+:root{
+  --fg:#FAFAFA; --muted:#A1A1AA;
+  --glass-bg:rgba(255,255,255,.07); --glass-strong:rgba(24,24,27,.56); --glass-active:rgba(249,115,22,.16);
+  --b:rgba(255,255,255,.16); --b2:rgba(255,255,255,.26); --b-act:rgba(253,186,116,.72);
+  --blur:16px; --r-chip:15px; --r-card:18px; --r-panel:24px; --r-device:36px;
+  --s-card:0 6px 18px -6px rgba(0,0,0,.32); --s-panel:0 16px 36px -12px rgba(0,0,0,.45);
+  --s-int:inset 0 1px 1px rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.12);
+  --glow:0 0 0 1px rgba(253,186,116,.55), 0 0 16px -2px rgba(249,115,22,.26);
+  --cta:linear-gradient(90deg,#FFEDD5 0%,#FDBA74 62%,#FB923C 100%);
+  --cta-vidrio:linear-gradient(90deg,rgba(249,115,22,.42),rgba(253,186,116,.28));
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:system-ui,Segoe UI,sans-serif;color:var(--fg);min-height:100vh;padding:32px 16px;
+  background:radial-gradient(95% 65% at 92% 4%,rgba(251,146,60,.17),transparent 58%),
+             radial-gradient(70% 50% at 8% 96%,rgba(249,115,22,.08),transparent 60%),
+             linear-gradient(180deg,#1A1A1E,#131317 50%,#0F0F12);background-attachment:fixed}
+h1.t{font-family:Georgia,serif;font-weight:400;text-align:center;margin-bottom:6px;font-size:22px}
+p.s{text-align:center;color:var(--muted);font-size:13px;margin-bottom:28px}
+.fila{display:flex;gap:28px;justify-content:center;flex-wrap:wrap}
+.device{position:relative;width:360px;min-height:720px;border-radius:var(--r-device);overflow:hidden;padding:18px 16px 96px;
+  border:1px solid var(--b);box-shadow:var(--s-panel);background:linear-gradient(180deg,#1d1d22,#121216)}
+.device::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.06;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+.logo-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.logo-bg::before{content:"";position:absolute;right:-30%;top:-4%;width:110%;aspect-ratio:1;background:url("../public/logo.jpg") center/contain no-repeat;
+  opacity:.40;filter:grayscale(.55) sepia(.55) hue-rotate(-12deg) saturate(1.6) blur(2px);transform:rotate(-8deg);
+  -webkit-mask-image:radial-gradient(closest-side,#000 45%,transparent 100%);mask-image:radial-gradient(closest-side,#000 45%,transparent 100%)}
+.z{position:relative;z-index:2}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;font-size:12px;color:var(--muted)}
+.brand{font-family:Georgia,serif;font-size:20px;color:var(--fg)}
+.panel{background:var(--glass-bg);backdrop-filter:blur(var(--blur)) saturate(140%);-webkit-backdrop-filter:blur(var(--blur)) saturate(140%);
+  border:1px solid var(--b);border-radius:var(--r-panel);box-shadow:var(--s-int),var(--s-panel);padding:18px}
+.card{background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.01) 60%),var(--glass-bg);backdrop-filter:blur(var(--blur));
+  -webkit-backdrop-filter:blur(var(--blur));border:1px solid var(--b);border-radius:var(--r-card);box-shadow:var(--s-int),var(--s-card);padding:12px 14px}
+.hero h2{font-family:Georgia,serif;font-weight:400;font-size:26px;line-height:1.1;margin-bottom:8px}
+.hero p{font-size:12px;color:var(--muted);max-width:60%;margin-bottom:12px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:10px 18px;border-radius:9999px;font-weight:600;font-size:13px;border:1px solid rgba(255,255,255,.25);
+  background:var(--cta);color:#0F0F12;box-shadow:inset 0 1px 1px rgba(255,255,255,.55),0 6px 16px -4px rgba(249,115,22,.26)}
+.btn-v{background:var(--cta-vidrio);color:#FAFAFA;border-color:rgba(253,186,116,.48);box-shadow:var(--s-int)}
+.chips{display:flex;gap:10px;margin:16px 0}
+.chip{flex:1;aspect-ratio:1;max-width:56px;border-radius:var(--r-chip);background:var(--glass-bg);border:1px solid var(--b);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:3px;font-size:9.5px;color:var(--muted)}
+.chip b{font-size:17px;font-weight:400}
+.chip.on{color:#fff;background:linear-gradient(155deg,rgba(253,186,116,.32),rgba(249,115,22,.16));border-color:var(--b-act);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.4),0 0 14px -2px rgba(249,115,22,.32)}
+.sec{display:flex;justify-content:space-between;font-size:14px;margin:14px 2px 8px}
+.sec span{color:#FB923C;font-size:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi small{color:var(--muted);font-size:11px;display:block}
+.kpi strong{font-size:20px;font-variant-numeric:tabular-nums}
+.ok{color:#FB923C}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.row .n{font-size:13px}.row .d{font-size:11px;color:var(--muted)}
+.tag{font-size:10px;padding:3px 9px;border-radius:9999px;border:1px solid var(--b)}
+.tag.p{color:#86efac}.tag.v{color:#fca5a5}.tag.e{color:#FDBA74}
+.amt{font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;text-align:right}
+.nav{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;display:flex;justify-content:space-around;padding:7px 10px;border-radius:var(--r-panel);
+  background:var(--glass-strong);backdrop-filter:blur(var(--blur)) saturate(140%);-webkit-backdrop-filter:blur(var(--blur)) saturate(140%);
+  border:1px solid rgba(255,255,255,.18);box-shadow:var(--s-int),var(--s-panel)}
+.ni{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--muted)}
+.ni i{font-style:normal;display:grid;place-items:center;width:36px;height:36px;border-radius:9999px;font-size:16px}
+.ni.on{color:#FDBA74}.ni.on i{background:rgba(253,186,116,.24);box-shadow:0 0 12px rgba(249,115,22,.28);color:#fff}
+.input{width:100%;padding:11px 14px;border-radius:14px;background:var(--glass-bg);border:1px solid var(--b2);box-shadow:var(--s-int);color:var(--muted);font-size:13px}
+.total{display:flex;justify-content:space-between;font-size:13px;margin:6px 0}
+.total.g{font-size:16px;font-weight:700}.total.g span:last-child{color:#FB923C}
+.divi{height:1px;background:linear-gradient(90deg,transparent,var(--b2),transparent);margin:10px 0}
+.nota{max-width:780px;margin:30px auto 0;font-size:12px;color:var(--muted);text-align:center;line-height:1.6}
+</style>
+</head>
+<body>
+<h1 class="t">LOPS ERP · vista previa de diseño</h1>
+<p class="s">Datos de ejemplo · solo tokens de la Fase 1 (aún no es la aplicación)</p>
+
+<div class="fila">
+
+  <!-- Pantalla 1: bienvenida -->
+  <div class="device">
+    <div class="logo-bg"></div>
+    <div class="z" style="padding-top:60px">
+      <div class="panel" style="padding:28px 22px;text-align:center;background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.30)">
+        <div class="brand" style="font-size:34px;margin-bottom:6px">LOPS</div>
+        <div style="color:#FB923C;font-size:15px;margin-bottom:12px">Tu negocio, en orden</div>
+        <p style="font-size:13px;color:#e4e4e7;line-height:1.5;margin-bottom:26px">Facturas. Gastos. Impuestos.<br>Todo en un solo sitio.</p>
+        <span class="btn" style="width:100%;justify-content:space-between">Empezar <span>→</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pantalla 2: panel -->
+  <div class="device">
+    <div class="logo-bg"></div>
+    <div class="z">
+      <div class="top"><span>☰</span><span class="brand">LOPS</span><span>🔔</span></div>
+      <div class="card hero" style="padding:16px;margin-bottom:6px">
+        <h2>Beneficio<br>del trimestre</h2>
+        <p>Ingresos menos gastos deducibles, en tiempo real.</p>
+        <span class="btn">Ver informe</span>
+      </div>
+      <div class="chips">
+        <div class="chip on"><b>▤</b>Facturas</div>
+        <div class="chip"><b>◧</b>Gastos</div>
+        <div class="chip"><b>€</b>Cobros</div>
+        <div class="chip"><b>%</b>Fiscal</div>
+        <div class="chip"><b>◉</b>Clientes</div>
+      </div>
+      <div class="grid">
+        <div class="card kpi"><small>Ingresos</small><strong>8.420,00 €</strong></div>
+        <div class="card kpi"><small>Gastos</small><strong>2.135,40 €</strong></div>
+        <div class="card kpi"><small>IVA a pagar (303)</small><strong class="ok">1.184,22 €</strong></div>
+        <div class="card kpi"><small>Pendiente de cobro</small><strong>3.025,00 €</strong></div>
+      </div>
+      <div class="sec">Facturas recientes <span>Ver todas →</span></div>
+      <div class="card">
+        <div class="row"><div><div class="n">F-2026-0014 · Taller Moreno</div><div class="d">Vence 12-12-2026</div></div><div><div class="amt">1.210,00 €</div><span class="tag e">Enviada</span></div></div>
+        <div class="divi"></div>
+        <div class="row"><div><div class="n">F-2026-0013 · Estudio Aranda</div><div class="d">Venció 28-11-2026</div></div><div><div class="amt">605,00 €</div><span class="tag v">Vencida</span></div></div>
+        <div class="divi"></div>
+        <div class="row" style="margin:0"><div><div class="n">F-2026-0012 · Casa Lorente</div><div class="d">Cobrada 20-11-2026</div></div><div><div class="amt">2.420,00 €</div><span class="tag p">Pagada</span></div></div>
+      </div>
+    </div>
+    <div class="nav">
+      <div class="ni on"><i>⌂</i>Panel</div><div class="ni"><i>▤</i>Facturas</div><div class="ni"><i>◧</i>Gastos</div><div class="ni"><i>%</i>Fiscal</div><div class="ni"><i>◉</i>Perfil</div>
+    </div>
+  </div>
+
+  <!-- Pantalla 3: factura -->
+  <div class="device">
+    <div class="logo-bg"></div>
+    <div class="z">
+      <div class="top"><span>‹</span><span class="brand" style="font-size:17px">Nueva factura</span><span>⋯</span></div>
+      <div class="card" style="margin-bottom:10px">
+        <div class="d" style="font-size:11px;color:var(--muted)">Cliente</div>
+        <div class="n" style="font-size:14px">Taller Moreno S.L. · B12345678</div>
+      </div>
+      <div class="card" style="margin-bottom:8px">
+        <div class="row" style="margin:0"><div><div class="n">Diseño de web corporativa</div><div class="d">1 × 900,00 € · IVA 21 % · IRPF 15 %</div></div><div class="amt">900,00 €</div></div>
+      </div>
+      <div class="card" style="margin-bottom:12px">
+        <div class="row" style="margin:0"><div><div class="n">Mantenimiento (4 h)</div><div class="d">4 × 25,00 € · IVA 21 %</div></div><div class="amt">100,00 €</div></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:12px"><div class="input" style="flex:1">Código de descuento</div><span class="btn btn-v" style="padding:10px 16px">Aplicar</span></div>
+      <div class="card">
+        <div class="total"><span>Base imponible</span><span>1.000,00 €</span></div>
+        <div class="total"><span>IVA 21 %</span><span>210,00 €</span></div>
+        <div class="total"><span>Retención IRPF 15 %</span><span>−135,00 €</span></div>
+        <div class="divi"></div>
+        <div class="total g"><span>Total</span><span>1.075,00 €</span></div>
+      </div>
+      <div style="margin-top:14px"><span class="btn btn-v" style="width:100%;justify-content:space-between">Emitir y enviar <span>→</span></span></div>
+      <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:8px">🔒 Numeración correlativa · huella Veri*factu · QR</div>
+    </div>
+    <div class="nav">
+      <div class="ni"><i>⌂</i>Panel</div><div class="ni on"><i>▤</i>Facturas</div><div class="ni"><i>◧</i>Gastos</div><div class="ni"><i>%</i>Fiscal</div><div class="ni"><i>◉</i>Perfil</div>
+    </div>
+  </div>
+
+</div>
+<p class="nota">Maqueta estática para validar colores, vidrio, radios, brillos y el logo como fondo. La aplicación real (Next.js + Supabase) empieza en la Fase 2. Importes y clientes son inventados.</p>
+</body>
+</html>

@@ -1,0 +1,205 @@
+/**
+ * Cálculos fiscales de la pantalla: encadenan trimestres y reúnen en un solo objeto todo lo que
+ * muestran las pestañas. PURO (sin Supabase ni React) y apoyado en el motor `@/lib/fiscal`.
+ */
+import type { BienLibro, FacturaLibro } from "@/lib/export";
+import {
+  amortizacionEjercicio,
+  gastosAcumulados,
+  hastaTrimestre,
+  ingresosAcumulados,
+  modelo100,
+  modelo111,
+  modelo115,
+  modelo130,
+  modelo347,
+  modelo390,
+  regla70Ejercicio,
+  retencionesAcumuladas,
+  type GastoRecibido,
+  type Modelo100,
+  type Modelo111,
+  type Modelo115,
+  type Modelo130,
+  type Modelo303,
+  type Modelo347,
+  type Modelo390,
+  type ResultadoRegla70,
+  type Trimestre,
+} from "@/lib/fiscal";
+import { aCentimos, deCentimos } from "@/lib/fiscal/util";
+
+export interface GastoConArchivo extends GastoRecibido {
+  /** Ruta del justificante en el bucket `tickets`. */
+  archivo_path: string | null;
+}
+
+export interface CuotaFila {
+  /** Primer día del mes (YYYY-MM-DD). */
+  periodo: string;
+  importe: number;
+}
+
+export interface DatosFiscales {
+  /** Facturas y rectificativas emitidas del año seleccionado y del anterior. */
+  facturas: FacturaLibro[];
+  /** Gastos validados del año seleccionado y del anterior. */
+  gastos: GastoConArchivo[];
+  bienes: BienLibro[];
+  /** Cuotas de autónomo del año seleccionado. */
+  cuotas: CuotaFila[];
+}
+
+export interface PerfilCalculo {
+  autonomo: boolean;
+  /** Estimación directa simplificada (permite el 5 % de difícil justificación). */
+  directaSimplificada: boolean;
+  dificilJustificacion: boolean;
+  cuotaMensualReta: number;
+}
+
+export type OrigenRETA = "cuotas" | "gastos" | "perfil" | "ninguna";
+
+export interface ResultadoFiscal {
+  anio: number;
+  trimestre: Trimestre;
+  modelo303: Modelo303;
+  /** Cuotas de IVA a compensar que llegan del ejercicio anterior. */
+  pendienteAnioAnterior: number;
+  modelo130: Modelo130 | null;
+  pagosPrevios130: number;
+  cuotaRETA: number;
+  origenRETA: OrigenRETA;
+  amortizaciones: number;
+  regla70: { anterior: ResultadoRegla70; actual: ResultadoRegla70 };
+  modelo111: Modelo111;
+  modelo115: Modelo115;
+  modelo390: Modelo390;
+  modelo347: Modelo347;
+  modelo100: Modelo100 | null;
+  avisos: string[];
+}
+
+export interface OpcionesCalculo {
+  /** Sustituye los pagos previos del 130 calculados automáticamente (si el usuario ingresó otra cifra). */
+  pagosPrevios130?: number | null;
+}
+
+const TRIMESTRES: Trimestre[] = [1, 2, 3, 4];
+
+/** Cuota de autónomos acumulada hasta el trimestre, con su origen. */
+export function cuotaRETAAcumulada(
+  datos: Pick<DatosFiscales, "cuotas" | "gastos">,
+  perfil: PerfilCalculo,
+  anio: number,
+  trimestre: Trimestre,
+): { importe: number; origen: OrigenRETA } {
+  const hastaMes = trimestre * 3;
+  const delPeriodo = datos.cuotas.filter((c) => {
+    const [y, m] = c.periodo.split("-").map(Number);
+    return y === anio && (m ?? 13) <= hastaMes;
+  });
+  if (datos.cuotas.some((c) => c.periodo.startsWith(`${anio}-`))) {
+    return { importe: deCentimos(delPeriodo.reduce((s, c) => s + aCentimos(c.importe), 0)), origen: "cuotas" };
+  }
+  const gastosCuota = datos.gastos.filter((g) => g.categoria === "cuota_autonomo" && g.afecto_actividad && hastaTrimestre(g.fecha, anio, trimestre));
+  if (gastosCuota.length > 0) {
+    return { importe: deCentimos(gastosCuota.reduce((s, g) => s + aCentimos(g.base_imponible), 0)), origen: "gastos" };
+  }
+  if (perfil.cuotaMensualReta > 0) return { importe: deCentimos(aCentimos(perfil.cuotaMensualReta) * hastaMes), origen: "perfil" };
+  return { importe: 0, origen: "ninguna" };
+}
+
+export function calcularFiscal(
+  datos: DatosFiscales,
+  perfil: PerfilCalculo,
+  anio: number,
+  trimestre: Trimestre,
+  opciones: OpcionesCalculo = {},
+): ResultadoFiscal {
+  const { facturas, gastos, bienes } = datos;
+  const avisos: string[] = [];
+
+  /* ---- IVA: cadena de 303 con compensación entre trimestres ---- */
+  const previo = modelo390(facturas, gastos, anio - 1);
+  const pendienteAnioAnterior = previo.trimestres[3]?.tipoResultado === "a_devolver" ? 0 : previo.pendienteCompensar;
+  const m390 = modelo390(facturas, gastos, anio, pendienteAnioAnterior);
+  const m303 = m390.trimestres[trimestre - 1]!;
+
+  /* ---- Regla del 70 % ---- */
+  const r70 = regla70Ejercicio(facturas, anio);
+
+  /* ---- IRPF: cadena de modelos 130 (acumulados) ---- */
+  const retaT = (t: Trimestre) => cuotaRETAAcumulada(datos, perfil, anio, t);
+  const dificil = perfil.directaSimplificada && perfil.dificilJustificacion;
+  const construir130 = (t: Trimestre, pagos: number): Modelo130 =>
+    modelo130({
+      anio,
+      trimestre: t,
+      ingresos: ingresosAcumulados(facturas, anio, t),
+      gastos: gastosAcumulados(gastos, anio, t),
+      cuotaRETA: retaT(t).importe,
+      amortizaciones: amortizacionEjercicio(bienes, anio, t * 3),
+      retencionesSoportadas: retencionesAcumuladas(facturas, anio, t),
+      pagosPrevios: pagos,
+      dificilJustificacion: dificil,
+      regla70: r70.anterior,
+    });
+
+  let m130: Modelo130 | null = null;
+  let pagosPrevios130 = 0;
+  let pagadoAnio = 0;
+  if (perfil.autonomo) {
+    let acumulado = 0;
+    for (const t of TRIMESTRES) {
+      const usar = t === trimestre && opciones.pagosPrevios130 != null ? opciones.pagosPrevios130 : acumulado;
+      const m = construir130(t, usar);
+      if (t === trimestre) {
+        m130 = m;
+        pagosPrevios130 = usar;
+      }
+      acumulado = deCentimos(aCentimos(acumulado) + aCentimos(m.aIngresar));
+    }
+    pagadoAnio = acumulado;
+  }
+
+  /* ---- Modelo 100 (previsión anual) ---- */
+  const retaAnio = retaT(4);
+  const amortAnio = amortizacionEjercicio(bienes, anio);
+  const m100: Modelo100 | null = perfil.autonomo
+    ? modelo100({
+        anio,
+        ingresos: ingresosAcumulados(facturas, anio),
+        gastos: gastosAcumulados(gastos, anio),
+        cuotaRETA: retaAnio.importe,
+        amortizaciones: amortAnio,
+        dificilJustificacion: dificil,
+        retenciones: retencionesAcumuladas(facturas, anio),
+        pagosFraccionados: pagadoAnio,
+      })
+    : null;
+
+  const reta = retaT(trimestre);
+  if (perfil.autonomo && reta.origen === "ninguna") avisos.push("No hay cuotas de autónomo registradas: el rendimiento del 130 no descuenta la cuota de la Seguridad Social.");
+  if (perfil.autonomo && reta.origen === "perfil") avisos.push("La cuota de autónomo se estima con la cuota mensual del perfil fiscal (no hay cuotas registradas este año).");
+  if (perfil.autonomo && reta.origen === "gastos") avisos.push("La cuota de autónomo se toma de los gastos de la categoría «Cuota de autónomo».");
+
+  return {
+    anio,
+    trimestre,
+    modelo303: m303,
+    pendienteAnioAnterior,
+    modelo130: m130,
+    pagosPrevios130,
+    cuotaRETA: reta.importe,
+    origenRETA: reta.origen,
+    amortizaciones: amortizacionEjercicio(bienes, anio, trimestre * 3),
+    regla70: r70,
+    modelo111: modelo111(gastos, { anio, trimestre }),
+    modelo115: modelo115(gastos, { anio, trimestre }),
+    modelo390: m390,
+    modelo347: modelo347(facturas, gastos, anio),
+    modelo100: m100,
+    avisos,
+  };
+}
