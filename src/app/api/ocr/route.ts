@@ -23,6 +23,24 @@ export async function POST(req: Request) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return NextResponse.json({ error: "Sesión no válida" }, { status: 401 });
 
+  // Rechazar cuerpos enormes ANTES de leerlos en memoria (formData() los carga enteros).
+  const largo = Number(req.headers.get("content-length"));
+  if (!Number.isFinite(largo) || largo <= 0 || largo > MAX_BYTES + 64 * 1024) {
+    return NextResponse.json({ error: "El archivo debe pesar menos de 10 MB" }, { status: 413 });
+  }
+
+  // Límite de uso por usuario (8/min, 150/día) y solo para miembros de alguna empresa: protege el coste de la API.
+  const { data: uso, error: errorUso } = await sb.rpc("ocr_registrar_uso");
+  if (errorUso) return NextResponse.json({ error: "Lectura con IA no disponible" }, { status: 503 });
+  if (uso === "sin_empresa") return NextResponse.json({ error: "Crea o únete a una empresa para usar la lectura con IA" }, { status: 403 });
+  if (uso === "limite_minuto" || uso === "limite_dia") {
+    return NextResponse.json(
+      { error: uso === "limite_dia" ? "Has alcanzado el límite diario de lecturas con IA" : "Demasiadas lecturas seguidas: espera un minuto" },
+      { status: 429, headers: { "Retry-After": uso === "limite_dia" ? "3600" : "60" } },
+    );
+  }
+  if (uso !== "ok") return NextResponse.json({ error: "Sesión no válida" }, { status: 401 });
+
   let archivo: File | null = null;
   try {
     const f = (await req.formData()).get("file");

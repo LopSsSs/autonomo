@@ -24,7 +24,10 @@ function Formulario() {
       setCargando(false);
       return;
     }
-    router.push(params.get("volver") || "/panel");
+    // Solo rutas internas: evita redirecciones abiertas (//evil.com, https://…, \\).
+    const volver = params.get("volver") ?? "";
+    const seguro = volver.startsWith("/") && !volver.startsWith("//") && !volver.includes("\\");
+    router.push(seguro ? volver : "/panel");
     router.refresh();
   }
   return (
