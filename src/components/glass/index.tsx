@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -99,9 +100,12 @@ export function Modal({
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [open, onClose]);
-  if (!open) return null;
+  const [montado, setMontado] = React.useState(false);
+  React.useEffect(() => setMontado(true), []);
+  if (!open || !montado) return null;
   const w = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" }[size];
-  return (
+  // Se pinta en <body>: dentro de una tarjeta de cristal (backdrop-filter) quedaría atrapado en ella.
+  return createPortal(
     <div className="glass-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()} role="dialog" aria-modal="true" aria-label={title}>
       <div className={cn("glass-sheet w-full animate-aparecer max-h-[calc(100dvh-7rem)] overflow-y-auto", w)}>
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -113,7 +117,8 @@ export function Modal({
         {children}
         {footer && <div className="mt-5 flex flex-wrap justify-end gap-2">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
