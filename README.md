@@ -1,5 +1,6 @@
 # Autónomo
-nEn producción: https://app-autonomo.netlify.app
+
+En producción: https://app-autonomo.netlify.app
 
 PWA de facturación, gastos y fiscalidad para autónomos y pymes de España (Next.js 15 · React 19 · Tailwind · Supabase). Estilo Liquid Glass.
 
