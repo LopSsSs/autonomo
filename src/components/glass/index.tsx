@@ -90,7 +90,7 @@ export function Modal({
   const w = { sm: "max-w-sm", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" }[size];
   return (
     <div className="glass-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()} role="dialog" aria-modal="true" aria-label={title}>
-      <div className={cn("glass-sheet w-full animate-aparecer max-h-[92dvh] overflow-y-auto", w)}>
+      <div className={cn("glass-sheet w-full animate-aparecer max-h-[calc(100dvh-7rem)] overflow-y-auto", w)}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">{title}</h2>
           <IconButton label="Cerrar" onClick={onClose} className="h-9 w-9">

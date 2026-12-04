@@ -213,7 +213,7 @@
   .glass-table tbody tr:hover { background: rgba(255,255,255,.06); }
   .glass-divider { height: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent); border: 0; }
 
-  .glass-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(5,5,8,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 1rem; }
+  .glass-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(5,5,8,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: grid; align-items: start; justify-items: center; padding: 1rem; padding-top: max(1.5rem, 5vh); overflow-y: auto; }
   .texto-acento { color: hsl(var(--naranja-400)); }
   .num { font-variant-numeric: tabular-nums; }
 }

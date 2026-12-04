@@ -42,7 +42,7 @@ const config: Config = {
         "flotar": { "0%,100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-6px)" } },
         "aparecer": { from: { opacity: "0", transform: "translateY(8px) scale(.985)" }, to: { opacity: "1", transform: "none" } },
       },
-      animation: { flotar: "flotar 6s ease-in-out infinite", aparecer: "aparecer .35s cubic-bezier(.2,.9,.3,1) both" },
+      animation: { flotar: "flotar 6s ease-in-out infinite", aparecer: "aparecer .35s cubic-bezier(.2,.9,.3,1) backwards" },
     },
   },
   plugins: [require("tailwindcss-animate")],
