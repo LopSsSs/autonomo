@@ -1,0 +1,12 @@
+# Despliegue en Netlify (Next.js 15, App Router). La app se sirve con el runtime oficial de Next en Netlify.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # Estas variables son públicas por diseño (van en el navegador): el escáner de secretos no debe bloquear el build.
+  SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
