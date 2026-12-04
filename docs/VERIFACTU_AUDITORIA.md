@@ -27,7 +27,7 @@ Fuentes consultadas (búsqueda web; no se pudo abrir el PDF completo desde esta 
 
 ## Lo que hay que ajustar antes de producción
 
-1. **ImporteTotal resta el IRPF (error real).** `documentos.total = base + IVA + recargo − retención IRPF`
+1. **[CORREGIDO el 4-12-2026 en la migración 0005]** **ImporteTotal resta el IRPF (error real).** `documentos.total = base + IVA + recargo − retención IRPF`
    (`recalcular_totales`, línea 310) y la huella usa `round(d.total, 2)`. En Veri*factu las retenciones de IRPF no se
    informan y el importe total es el de la factura **antes** de retención. Con una factura con retención, la huella
    (y el `importe` del QR) no coincidirá con la que recalcula la AEAT.
