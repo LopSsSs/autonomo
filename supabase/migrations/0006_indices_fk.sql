@@ -1,0 +1,31 @@
+-- 0006: índices para las claves foráneas sin índice (aviso «unindexed_foreign_keys» del asesor de Supabase).
+-- Solo añade índices: no cambia datos ni permisos. Idempotente (if not exists).
+create index if not exists idx_fk_bienes_inversion_gasto_id_empresa_id on public.bienes_inversion (gasto_id, empresa_id);
+create index if not exists idx_fk_bienes_inversion_empresa_id on public.bienes_inversion (empresa_id);
+create index if not exists idx_fk_documento_lineas_producto_id on public.documento_lineas (producto_id);
+create index if not exists idx_fk_documento_lineas_epigrafe_id_empresa_id on public.documento_lineas (epigrafe_id, empresa_id);
+create index if not exists idx_fk_documento_lineas_documento_id_empresa_id on public.documento_lineas (documento_id, empresa_id);
+create index if not exists idx_fk_documentos_proyecto_id_empresa_id on public.documentos (proyecto_id, empresa_id);
+create index if not exists idx_fk_documentos_tercero_id_empresa_id on public.documentos (tercero_id, empresa_id);
+create index if not exists idx_fk_documentos_rectifica_a_id_empresa_id on public.documentos (rectifica_a_id, empresa_id);
+create index if not exists idx_fk_documentos_documento_origen_id_empresa_id on public.documentos (documento_origen_id, empresa_id);
+create index if not exists idx_fk_enlaces_firma_documento_id_empresa_id on public.enlaces_firma (documento_id, empresa_id);
+create index if not exists idx_fk_enlaces_firma_empresa_id on public.enlaces_firma (empresa_id);
+create index if not exists idx_fk_gastos_epigrafe_id_empresa_id on public.gastos (epigrafe_id, empresa_id);
+create index if not exists idx_fk_gastos_tercero_id_empresa_id on public.gastos (tercero_id, empresa_id);
+create index if not exists idx_fk_gastos_iva_gasto_id_empresa_id on public.gastos_iva (gasto_id, empresa_id);
+create index if not exists idx_fk_gastos_iva_empresa_id on public.gastos_iva (empresa_id);
+create index if not exists idx_fk_pagos_movimiento_banco_id_empresa_id on public.pagos (movimiento_banco_id, empresa_id);
+create index if not exists idx_fk_pagos_documento_id_empresa_id on public.pagos (documento_id, empresa_id);
+create index if not exists idx_fk_pagos_empresa_id on public.pagos (empresa_id);
+create index if not exists idx_fk_productos_servicios_epigrafe_id_empresa_id on public.productos_servicios (epigrafe_id, empresa_id);
+create index if not exists idx_fk_registros_tiempo_tercero_id_empresa_id on public.registros_tiempo (tercero_id, empresa_id);
+create index if not exists idx_fk_registros_tiempo_facturado_en_documento_id_empresa_id on public.registros_tiempo (facturado_en_documento_id, empresa_id);
+create index if not exists idx_fk_registros_tiempo_tarea_id_empresa_id on public.registros_tiempo (tarea_id, empresa_id);
+create index if not exists idx_fk_registros_tiempo_proyecto_id_empresa_id on public.registros_tiempo (proyecto_id, empresa_id);
+create index if not exists idx_fk_reglas_conciliacion_tercero_id_empresa_id on public.reglas_conciliacion (tercero_id, empresa_id);
+create index if not exists idx_fk_reglas_conciliacion_empresa_id on public.reglas_conciliacion (empresa_id);
+create index if not exists idx_fk_tareas_tercero_id_empresa_id on public.tareas (tercero_id, empresa_id);
+create index if not exists idx_fk_tareas_proyecto_id_empresa_id on public.tareas (proyecto_id, empresa_id);
+create index if not exists idx_fk_tareas_asignada_a on public.tareas (asignada_a);
+create index if not exists idx_fk_proyectos_tercero_id_empresa_id on public.proyectos (tercero_id, empresa_id);
