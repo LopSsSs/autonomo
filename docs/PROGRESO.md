@@ -11,7 +11,7 @@
 - Cuando terminen: typecheck global, npm run build, E2E con navegador, usuario demo + datos, capturas, enviar a David.
 
 ## Demo (02-12)
-- Usuario demo: demo@lops-erp.app / LopsDemo-2026! (empresa 'Estudio Demo LOPS', id 09b4a0ba-3141-4d23-831f-9db630b60d10; 15 documentos, 5 gastos, 1 proyecto)
+- Usuario demo: demo@lops-erp.app — bloqueada 04-12-2026, contraseña aleatoria (empresa 'Estudio Demo LOPS', id 09b4a0ba-3141-4d23-831f-9db630b60d10; 15 documentos, 5 gastos, 1 proyecto)
 - Token firma presupuesto pendiente (prueba pública /p/<token>): 44dc37f85f4e2221e86bdcf807f98e9927949569be6bc39a
 - Hecho por LDR: auth (login/registro), onboarding, (app)/layout, iconos PWA.
 
