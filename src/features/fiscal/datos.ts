@@ -95,6 +95,7 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
     traerTodo<DocFila>((d, h) =>
       sb.from("documentos").select("id,numero_completo,tipo,fecha_emision,receptor_nif,receptor_nombre,hash_actual")
         .eq("empresa_id", empresaId).in("tipo", ["factura", "rectificativa"]).not("emitido_at", "is", null)
+        .neq("estado", "anulada") // una factura anulada (registro de anulación VERI*FACTU) no computa en 303/130/347
         .gte("fecha_emision", desde).lte("fecha_emision", hasta).order("id").range(d, h),
     ),
     traerTodo<GastoFila>((d, h) =>

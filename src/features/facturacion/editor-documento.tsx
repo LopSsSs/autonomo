@@ -336,6 +336,12 @@ export function EditorDocumento({ inicial, tipoNuevo = "factura", desde = null, 
         throw e;
       }
       toast.ok(`${TIPO_LABEL[tipo]} emitido correctamente`);
+      // Remisión inmediata a la AEAT (si la empresa está en VERI*FACTU). Si falla, la cola lo reintenta cada minuto.
+      void fetch("/api/verifactu/enviar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ empresa_id: empresa.id }),
+      }).catch(() => undefined);
       setConfirmar(false);
       if (onEmitido) onEmitido(id);
       else router.replace(`/facturacion/${id}`);

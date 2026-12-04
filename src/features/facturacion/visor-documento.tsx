@@ -17,6 +17,7 @@ import { ESTADO_TONO, conversionesPosibles, esFactura, estadoVisible, etiquetaEs
 import { ModalCobro } from "./modal-cobro";
 import { PanelFirma } from "./panel-firma";
 import { TotalesCard } from "./totales-card";
+import { PanelVerifactu } from "./verifactu-estado";
 import { MEDIO_PAGO_LABEL, TIPO_LABEL, TIPO_OPERACION_LABEL, type Pago, type Tercero, type TipoDoc } from "./tipos";
 import type { DatosExtraPdf } from "@/lib/pdf/documento-pdf";
 
@@ -314,6 +315,14 @@ export function VisorDocumento({ id }: { id: string }) {
               ))}
             </Card>
           )}
+
+          <PanelVerifactu
+            documentoId={doc.id}
+            empresaId={empresa.id}
+            emitida={!!doc.numero_completo}
+            esFactura={doc.tipo === "factura" || doc.tipo === "rectificativa"}
+            onCambio={() => void cargar()}
+          />
 
           {(doc.tipo === "factura" || doc.tipo === "rectificativa") && doc.hash_actual && (
             <Card className="grid gap-2 text-xs">

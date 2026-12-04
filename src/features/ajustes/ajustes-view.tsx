@@ -6,10 +6,11 @@ import { useToast } from "@/components/providers/toast-provider";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, Tabs } from "@/components/glass";
 import { eur, fechaES } from "@/lib/utils";
 import { filasDesdeJson, parseJsonRaw, verificarCadena, type ResultadoCadena } from "./cadena";
+import { AjustesVerifactu } from "./verifactu-ajustes";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Fila = Record<string, any>;
-type Tab = "empresa" | "perfil" | "epigrafes" | "catalogo" | "series" | "cuotas" | "auditoria";
+type Tab = "empresa" | "perfil" | "epigrafes" | "catalogo" | "series" | "cuotas" | "verifactu" | "auditoria";
 const num = (v: any) => (v === "" || v == null ? null : Number(v));
 
 function Guardar({ cargando, error }: { cargando: boolean; error: string | null }) {
@@ -24,9 +25,10 @@ export function AjustesView() {
       <div className="mb-5 overflow-x-auto pb-1">
         <Tabs value={tab} onChange={setTab} items={[
           { id: "empresa", label: "Empresa" }, { id: "perfil", label: "Perfil fiscal" }, { id: "epigrafes", label: "Epígrafes IAE" },
-          { id: "catalogo", label: "Catálogo" }, { id: "series", label: "Series" }, { id: "cuotas", label: "Cuotas de autónomo" }, { id: "auditoria", label: "Auditoría" },
+          { id: "catalogo", label: "Catálogo" }, { id: "series", label: "Series" }, { id: "cuotas", label: "Cuotas de autónomo" }, { id: "verifactu", label: "VERI*FACTU" }, { id: "auditoria", label: "Auditoría" },
         ]} />
       </div>
+      {tab === "verifactu" && <AjustesVerifactu />}
       {tab === "empresa" && <EmpresaTab />}
       {tab === "perfil" && <PerfilTab />}
       {tab === "epigrafes" && <EpigrafesTab />}
