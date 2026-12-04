@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { LogOut, Menu } from "lucide-react";
 import { NAV } from "./nav";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
-import { Modal } from "@/components/glass";
+import { Modal, HazLaser } from "@/components/glass";
 import { cn } from "@/lib/utils";
 
 function activo(path: string, href: string) {
@@ -31,6 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="app-backdrop" aria-hidden />
       {/* Barra lateral (escritorio) */}
       <aside className="glass-sidebar fixed bottom-4 left-4 top-4 z-30 hidden w-[17rem] flex-col p-4 lg:flex">
+        <HazLaser />
         <Link href="/panel" className="mb-5 flex items-center gap-3 px-2 pt-1">
           <span className="logo-chico !h-11 !w-9" />
           <div className="leading-tight">

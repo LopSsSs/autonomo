@@ -224,3 +224,114 @@
   .glass-input, .glass-btn, .glass-icon-btn { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media print { .app-backdrop, .glass-nav, .glass-sidebar { display: none !important; } body { background: #fff; color: #000; } }
+
+/* =============================================================================
+   HAZ LÁSER EN RANURA (solo naranja) · tarjetas (.glass-card) y paneles (.glass-xl)
+   Capas decorativas: pointer-events:none, aria-hidden. Animación solo de `rotate`
+   (compositor/GPU): un cuadrado con conic-gradient gira bajo máscaras de anillo.
+   Ajustes rápidos: --beam-duration (velocidad), --beam-core-w / --beam-trail-w (grosor),
+   --beam-glow (intensidad del resplandor, 0–1).
+   ============================================================================= */
+:root {
+  --beam-duration: 12s;
+  --beam-core-w: 1.5px;      /* grosor del filamento en la cabeza */
+  --beam-trail-w: 1px;       /* grosor de la estela larga */
+  --beam-glow: 1;            /* multiplicador del resplandor interior y del canto */
+  --beam-core: #FFF3D1;      /* núcleo incandescente */
+  --beam-hot: #FF8C00;
+  --beam-deep: #FF6A00;
+}
+@property --beam-glow { syntax: "<number>"; inherits: true; initial-value: 1; }
+
+/* Borde base más oscuro y sutil donde hay haz, para que el filamento destaque. */
+.glass-card, .glass-xl {
+  --glass-edge-hi: rgba(255, 255, 255, 0.16);
+  --glass-edge-lo: rgba(255, 255, 255, 0.04);
+  --glass-edge-hi2: rgba(255, 255, 255, 0.08);
+}
+
+.glass-card > .laser, .glass-xl > .laser, .glass-sidebar > .laser {
+  position: absolute; inset: 0; z-index: 2;
+  border-radius: inherit; pointer-events: none;
+  container-type: size;
+}
+.laser-capa { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.laser-giro {
+  position: absolute; left: 50%; top: 50%;
+  width: max(145cqw, 145cqh); aspect-ratio: 1;
+  translate: -50% -50%;
+  animation: laser-giro var(--beam-duration) linear infinite;
+  animation-delay: var(--beam-delay, 0s);
+  will-change: rotate;
+}
+@keyframes laser-giro { from { rotate: 0deg; } to { rotate: 360deg; } }
+
+/* anillo: solo deja ver una banda de `padding` pegada al borde redondeado */
+.laser-capa--estela, .laser-capa--nucleo, .laser-capa--canto {
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+
+/* 1) estela larga y fina que se desvanece hasta la oscuridad */
+.laser-capa--estela { padding: var(--beam-trail-w); }
+.laser-capa--estela .laser-giro {
+  background: conic-gradient(
+    transparent 0deg 225deg,
+    rgba(255,106,0,.10) 270deg,
+    rgba(255,106,0,.38) 318deg,
+    rgba(255,140,0,.80) 348deg,
+    var(--beam-core) 359.2deg,
+    transparent 359.6deg);
+}
+/* 2) filamento incandescente: tramo corto y algo más grueso en la cabeza (cola afilada) */
+.laser-capa--nucleo { padding: var(--beam-core-w); }
+.laser-capa--nucleo .laser-giro {
+  background: conic-gradient(
+    transparent 0deg 334deg,
+    rgba(255,106,0,.55) 346deg,
+    var(--beam-deep) 351deg,
+    var(--beam-hot) 355.5deg,
+    var(--beam-core) 359deg,
+    transparent 359.6deg);
+}
+/* 3) reflejo en el canto/bisel: banda algo más ancha, por fuera, tenue */
+.laser-capa--canto { inset: -2px; padding: 4px; opacity: calc(.55 * var(--beam-glow)); }
+.laser-capa--canto .laser-giro {
+  background: conic-gradient(
+    rgba(255,140,0,.30) 0deg,
+    transparent 9deg 326deg,
+    rgba(255,106,0,.22) 346deg,
+    rgba(255,140,0,.42) 360deg);
+}
+/* 4) resplandor difuso hacia el interior, solo cerca del borde por donde pasa la cabeza */
+.laser-capa--interior {
+  opacity: calc(.75 * var(--beam-glow));
+  -webkit-mask:
+    linear-gradient(90deg, #000, transparent 30px, transparent calc(100% - 30px), #000),
+    linear-gradient(180deg, #000, transparent 30px, transparent calc(100% - 30px), #000);
+          mask:
+    linear-gradient(90deg, #000, transparent 30px, transparent calc(100% - 30px), #000),
+    linear-gradient(180deg, #000, transparent 30px, transparent calc(100% - 30px), #000);
+}
+.laser-capa--interior .laser-giro {
+  background: conic-gradient(
+    rgba(255,140,0,.16) 0deg,
+    rgba(255,106,0,.05) 12deg,
+    transparent 26deg 312deg,
+    rgba(255,106,0,.06) 338deg,
+    rgba(255,140,0,.18) 360deg);
+}
+
+/* desfase entre tarjetas vecinas para que no giren todas a la vez */
+.glass-card:nth-child(3n+2) > .laser { --beam-delay: calc(var(--beam-duration) * -0.37); }
+.glass-card:nth-child(3n) > .laser   { --beam-delay: calc(var(--beam-duration) * -0.71); }
+.glass-xl > .laser                   { --beam-delay: calc(var(--beam-duration) * -0.18); }
+
+/* barra lateral (las pestañas del menú no llevan haz) */
+.glass-sidebar { --glass-edge-hi: rgba(255,255,255,.16); --glass-edge-lo: rgba(255,255,255,.04); --glass-edge-hi2: rgba(255,255,255,.08); }
+.glass-sidebar > .laser { --beam-delay: calc(var(--beam-duration) * -0.55); }
+/* solo contenedores GRANDES: las tarjetas pequeñas (cifras del resumen, barras de búsqueda…)
+   no llevan haz. Umbral ajustable aquí: altura mínima de la tarjeta para mostrarlo. */
+@container (max-height: 180px) { .laser-capa { display: none; } }
+
+@media (prefers-reduced-motion: reduce) { .laser { display: none; } }

@@ -60,9 +60,21 @@ export function Field({ label, hint, error, children, className }: { label?: str
 }
 
 /* ============ Superficies ============ */
+/** Haz láser decorativo que recorre el borde (estilos en globals.css, sección HAZ LÁSER). No recibe clics. */
+export function HazLaser() {
+  return (
+    <span className="laser" aria-hidden="true">
+      <span className="laser-capa laser-capa--interior"><span className="laser-giro" /></span>
+      <span className="laser-capa laser-capa--canto"><span className="laser-giro" /></span>
+      <span className="laser-capa laser-capa--estela"><span className="laser-giro" /></span>
+      <span className="laser-capa laser-capa--nucleo"><span className="laser-giro" /></span>
+    </span>
+  );
+}
 export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cn("glass-card", className)} {...p}>
+      <HazLaser />
       {children}
     </div>
   );
@@ -70,6 +82,7 @@ export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDiv
 export function Panel({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cn("glass-xl", className)} {...p}>
+      <HazLaser />
       {children}
     </div>
   );
