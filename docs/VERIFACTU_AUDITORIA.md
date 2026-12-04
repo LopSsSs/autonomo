@@ -57,3 +57,18 @@ Fuentes consultadas (búsqueda web; no se pudo abrir el PDF completo desde esta 
 Estructura, orden, separadores, formato de fecha, algoritmo y encadenamiento: correctos. Un defecto concreto
 (ImporteTotal con retención) y las piezas que faltan para el envío real. No usar para emitir facturas reales con
 Veri*factu hasta resolver los puntos 1, 2 y 8 y completar la capa XML/firma/envío.
+
+## Fase 1 (4-12-2026) — migración 0007, aplicada en Supabase
+
+- **Huella validada** con los 3 ejemplos oficiales del PDF AEAT v0.1.2 (alta, alta encadenada y anulación): coinciden en
+  PostgreSQL y en `src/lib/verifactu/huella.ts` (`tests/verifactu/huella.test.ts`). Punto 8 resuelto.
+- **Zona horaria** (punto 3): `FechaHoraHusoGenRegistro` en Europe/Madrid (`+01:00`/`+02:00`), probado en ambos cambios de hora.
+- **QR** (punto 4), según «Detalle especificaciones técnicas código QR» v0.5.0 (10/12/2025):
+  parámetros con «URL encoding» UTF-8; 34 mm (rango 30–40), nivel M, zona blanca ≥ 6 mm; arriba en la primera página;
+  texto «QR tributario:» encima; frase «Factura verificable en la sede electrónica de la AEAT» solo en sistemas VERI*FACTU.
+- **Modo del sistema**: `empresas.sif_modo` = `no_verifactu` por defecto (la app aún no remite registros) → URL
+  `ValidarQRNoVerifactu` y sin la frase VERI*FACTU. `sif_entorno` elige producción o pruebas (`prewww2.aeat.es`).
+- **NIF** (punto 6): normalizado y exigido de 9 caracteres; `NumSerieFactura` ASCII 32-126 y ≤ 60 caracteres.
+
+Pendiente (fase 2): tabla append-only de registros (alta/anulación en la misma cadena), F2 y `TipoRectificativa`,
+XML `SuministroLR.xsd`, y —con el certificado del titular— firma XAdES (no VERI*FACTU) o envío SOAP (VERI*FACTU).

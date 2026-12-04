@@ -21,8 +21,10 @@ const LINEA = "#D4D4D8";
 
 const s = StyleSheet.create({
   page: { paddingTop: 34, paddingBottom: 60, paddingHorizontal: 36, fontSize: 9, fontFamily: "Helvetica", color: "#18181B" },
-  cabecera: { flexDirection: "row", justifyContent: "space-between", marginBottom: 18 },
-  marca: { flexDirection: "row", flex: 1, paddingRight: 12 },
+  cabecera: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 18 },
+  marca: { flexDirection: "row", flex: 1, paddingRight: 10 },
+  cabeceraDer: { width: 190 },
+  cabeceraDerConQr: { width: 170 },
   logo: { width: 38, height: 48, marginRight: 10, objectFit: "contain" },
   emisorNombre: { fontSize: 12, fontFamily: "Helvetica-Bold", marginBottom: 2 },
   txtGris: { color: GRIS },
@@ -50,18 +52,28 @@ const s = StyleSheet.create({
   filaTotal: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   total: { flexDirection: "row", justifyContent: "space-between", borderTopWidth: 1, borderTopColor: "#18181B", marginTop: 4, paddingTop: 5 },
   totalTxt: { fontSize: 12, fontFamily: "Helvetica-Bold" },
-  pie: { marginTop: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  pieIzq: { flex: 1, paddingRight: 12 },
+  pie: { marginTop: 14 },
   bloque: { marginBottom: 8 },
-  qr: { width: 76, height: 76 },
+  // Especificación AEAT QR v0.5.0: tamaño 30-40 mm (96pt ≈ 33,9 mm) y zona tranquila ≥ 2 mm (recomendado 6 mm ≈ 17pt).
+  qrBloque: { width: 138, alignItems: "center" },
+  qrMarco: { padding: 17, backgroundColor: "#FFFFFF" },
+  qr: { width: 96, height: 96 },
+  qrTexto: { fontSize: 9, textAlign: "center", color: "#18181B", lineHeight: 1.25 },
   verifactu: { fontSize: 7.5, color: GRIS, marginTop: 3 },
-  verifactuNegrita: { fontSize: 7.5, color: GRIS, marginTop: 3, fontFamily: "Helvetica-Bold" },
   marcaAgua: { position: "absolute", top: 330, left: 90, fontSize: 70, color: "#E4E4E7", transform: "rotate(-30deg)", fontFamily: "Helvetica-Bold" },
   pagina: { position: "absolute", bottom: 26, left: 36, right: 36, fontSize: 7.5, color: GRIS, textAlign: "center" },
 });
 
 const NUM = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
 const PCT = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
+
+/**
+ * Indica si la URL del QR corresponde a un sistema VERI*FACTU (`/ValidarQR?`).
+ * Para sistemas NO VERI*FACTU (`/ValidarQRNoVerifactu?`) devuelve `false`.
+ */
+export function esQrVerifactu(url: string | null): boolean {
+  return typeof url === "string" && url.includes("/ValidarQR?");
+}
 
 function etiquetaIvaLinea(l: Linea): string {
   if (l.tipo_operacion !== "general") return TIPO_OPERACION_LABEL[l.tipo_operacion];
@@ -92,6 +104,7 @@ export function DocumentoPdf({ doc, lineas, empresa, extra, logo, qr }: PropsPdf
   const iban = doc.iban_cobro ?? empresa.iban;
   const huella = doc.hash_actual ? `${doc.hash_actual.slice(0, 16)}...` : null;
   const etiquetaFin = esFactura ? "Vencimiento" : "Válido hasta";
+  const mostrarQr = Boolean(esFactura && emitido && qr);
 
   return (
     <Document title={`${TIPO_LABEL[doc.tipo]} ${doc.numero_completo ?? "borrador"}`} author={emisorNombre} language="es">
@@ -112,7 +125,18 @@ export function DocumentoPdf({ doc, lineas, empresa, extra, logo, qr }: PropsPdf
               {contacto ? <Text style={s.txtGris}>{contacto}</Text> : null}
             </View>
           </View>
-          <View style={{ width: 190 }}>
+          {mostrarQr && qr ? (
+            <View style={s.qrBloque} wrap={false}>
+              <Text style={s.qrTexto}>QR tributario:</Text>
+              <View style={s.qrMarco}>
+                <Image src={qr} style={s.qr} />
+              </View>
+              {esQrVerifactu(doc.qr_payload) ? (
+                <Text style={s.qrTexto}>{"Factura verificable en la sede\nelectrónica de la AEAT"}</Text>
+              ) : null}
+            </View>
+          ) : null}
+          <View style={mostrarQr ? s.cabeceraDerConQr : s.cabeceraDer}>
             <Text style={s.titulo}>{TIPO_LABEL[doc.tipo].toUpperCase()}</Text>
             <Text style={s.numero}>{doc.numero_completo ?? "Sin numerar"}</Text>
             <Text style={s.fechas}>Fecha: {fechaES(doc.fecha_emision)}</Text>
@@ -208,28 +232,20 @@ export function DocumentoPdf({ doc, lineas, empresa, extra, logo, qr }: PropsPdf
         </View>
 
         <View style={s.pie} wrap={false}>
-          <View style={s.pieIzq}>
-            {esFactura && (doc.forma_pago || iban) ? (
-              <View style={s.bloque}>
-                <Text style={s.etiqueta}>Forma de pago</Text>
-                {doc.forma_pago ? <Text>{doc.forma_pago}</Text> : null}
-                {iban ? <Text>IBAN: {iban}</Text> : null}
-              </View>
-            ) : null}
-            {doc.notas ? (
-              <View style={s.bloque}>
-                <Text style={s.etiqueta}>Notas</Text>
-                <Text>{doc.notas}</Text>
-              </View>
-            ) : null}
-            {esFactura && emitido ? (
-              <View>
-                <Text style={s.verifactuNegrita}>Factura verificable en la sede electrónica de la AEAT (VERI*FACTU)</Text>
-                {huella ? <Text style={s.verifactu}>Huella: {huella}</Text> : null}
-              </View>
-            ) : null}
-          </View>
-          {esFactura && emitido && qr ? <Image src={qr} style={s.qr} /> : null}
+          {esFactura && (doc.forma_pago || iban) ? (
+            <View style={s.bloque}>
+              <Text style={s.etiqueta}>Forma de pago</Text>
+              {doc.forma_pago ? <Text>{doc.forma_pago}</Text> : null}
+              {iban ? <Text>IBAN: {iban}</Text> : null}
+            </View>
+          ) : null}
+          {doc.notas ? (
+            <View style={s.bloque}>
+              <Text style={s.etiqueta}>Notas</Text>
+              <Text>{doc.notas}</Text>
+            </View>
+          ) : null}
+          {esFactura && emitido && huella ? <Text style={s.verifactu}>Huella: {huella}</Text> : null}
         </View>
 
         <Text
@@ -264,7 +280,7 @@ export async function generarPdfBlob(doc: Documento, lineas: Linea[], empresa: E
   const [logo, qr] = await Promise.all([
     urlADataUrl("/logo.png"),
     llevaQr && doc.qr_payload
-      ? QRCode.toDataURL(doc.qr_payload, { margin: 1, width: 280, errorCorrectionLevel: "M" })
+      ? QRCode.toDataURL(doc.qr_payload, { margin: 0, width: 384, errorCorrectionLevel: "M" })
       : Promise.resolve<string | null>(null),
   ]);
   return pdf(<DocumentoPdf doc={doc} lineas={lineas} empresa={empresa} extra={extra} logo={logo} qr={qr} />).toBlob();
