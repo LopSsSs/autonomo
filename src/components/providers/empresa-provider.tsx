@@ -31,7 +31,8 @@ export function EmpresaProvider({ inicial, children }: { inicial: Contexto; chil
     ]);
     if (e) setCtx((c) => ({ ...c, empresa: e as any, perfil: (p as any) ?? null }));
   }, [ctx.empresa.id]);
-  return <Ctx.Provider value={{ ...ctx, recargar }}>{children}</Ctx.Provider>;
+  const valor = React.useMemo(() => ({ ...ctx, recargar }), [ctx, recargar]);
+  return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }
 export function useEmpresa() {
   const c = React.useContext(Ctx);

@@ -6,7 +6,9 @@ import { useToast } from "@/components/providers/toast-provider";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, Tabs } from "@/components/glass";
 import { eur, fechaES } from "@/lib/utils";
 import { filasDesdeJson, parseJsonRaw, verificarCadena, type ResultadoCadena } from "./cadena";
-import { AjustesVerifactu } from "./verifactu-ajustes";
+import dynamic from "next/dynamic";
+// La pestaña VERI*FACTU (la más pesada) solo se descarga al abrirla.
+const AjustesVerifactu = dynamic(() => import("./verifactu-ajustes").then((m) => m.AjustesVerifactu), { ssr: false });
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Fila = Record<string, any>;

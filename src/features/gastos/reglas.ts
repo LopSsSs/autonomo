@@ -3,7 +3,7 @@
  * modos (trigger `trg_gasto_reglas`); aquí se anticipan para avisar al usuario antes de guardar.
  */
 import { UMBRAL_BIEN_INVERSION } from "@/lib/fiscal/amortizacion";
-import { normalizarNif, validarNif } from "@/lib/scanner/parse-ticket";
+import { normalizarNif, validarNif } from "@/lib/nif";
 import {
   TIPOS_IVA,
   type BorradorBienInversion, type BorradorGasto, type CategoriaGasto, type DesgloseIva, type MetodoPago,

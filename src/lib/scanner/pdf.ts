@@ -1,5 +1,6 @@
 /** Empaquetado de las páginas escaneadas en UN solo PDF (pdf-lib). Sin DOM: se puede probar en Node. */
-import { PDFDocument } from "pdf-lib";
+/** pdf-lib (~300 kB) se descarga solo al escanear, no al abrir Gastos. */
+const pdfLib = () => import("pdf-lib").then((m) => m.PDFDocument);
 
 export type PaginaEntrada =
   | { tipo: "jpeg"; bytes: Uint8Array }
@@ -9,7 +10,7 @@ const ANCHO_A4_PT = 595.28;
 
 /** Número de páginas de un PDF (lanza si está cifrado o dañado). */
 export async function contarPaginasPdf(bytes: Uint8Array): Promise<number> {
-  const doc = await PDFDocument.load(bytes);
+  const doc = await (await pdfLib()).load(bytes);
   return doc.getPageCount();
 }
 
@@ -19,6 +20,7 @@ export async function contarPaginasPdf(bytes: Uint8Array): Promise<number> {
  */
 export async function empaquetarPdf(entradas: PaginaEntrada[]): Promise<{ bytes: Uint8Array; paginas: number }> {
   if (entradas.length === 0) throw new Error("No hay páginas que empaquetar");
+  const PDFDocument = await pdfLib();
   const doc = await PDFDocument.create();
   doc.setProducer("Autónomo");
   doc.setCreator("Autónomo · Escáner de gastos");

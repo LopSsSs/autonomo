@@ -11,27 +11,9 @@ export function deCentimos(c: number): number {
   return c / 100;
 }
 
-/** Suma exacta en céntimos: sumar(0.1, 0.2) === 0.3. */
-export function sumar(...valores: number[]): number {
-  let c = 0;
-  for (const v of valores) c += aCentimos(v);
-  return deCentimos(c);
-}
-
-export function sumaPor<T>(items: readonly T[], f: (t: T) => number): number {
-  let c = 0;
-  for (const it of items) c += aCentimos(f(it));
-  return deCentimos(c);
-}
-
 /** importe × pct / 100 redondeado a 2 decimales. */
 export function porcentaje(importe: number, pct: number): number {
   return r2((importe * pct) / 100);
-}
-
-export function num(n: unknown): number {
-  const v = Number(n);
-  return Number.isFinite(v) ? v : 0;
 }
 
 /** Descompone `YYYY-MM-DD` sin pasar por zonas horarias. */
@@ -74,10 +56,6 @@ export function fechaDeDate(d: Date): FechaISO {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${m}-${dd}`;
-}
-
-export function esBisiesto(anio: number): boolean {
-  return (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0;
 }
 
 export function ultimoDiaMes(anio: number, mes: number): number {

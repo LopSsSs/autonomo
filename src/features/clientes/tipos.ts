@@ -1,4 +1,4 @@
-import { validarNif } from "@/lib/scanner/parse-ticket";
+import { validarNif } from "@/lib/nif";
 import { nulo, numForm } from "@/features/panel/comun";
 
 export type TipoTercero = "cliente" | "proveedor" | "ambos";

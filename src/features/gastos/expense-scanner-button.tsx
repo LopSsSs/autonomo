@@ -6,12 +6,14 @@ import { useEmpresa } from "@/components/providers/empresa-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { mensajeError } from "@/lib/offline/queue";
 import { procesarImagen } from "@/lib/scanner/imagen";
-import { ejecutarOcr, liberarOcr } from "@/lib/scanner/ocr";
+import dynamic from "next/dynamic";
 import { contarPaginasPdf, empaquetarPdf, type PaginaEntrada } from "@/lib/scanner/pdf";
 import type { BorradorGasto, OcrGuardado } from "@/lib/scanner/tipos";
 import { hoyISO } from "@/lib/utils";
 import { nuevoUuid } from "./guardar";
-import { RevisionGasto } from "./revision-gasto";
+// OCR (tesseract + zod + parser) y revisión se descargan al escanear, no al abrir Gastos.
+const cargarOcr = () => import("@/lib/scanner/ocr");
+const RevisionGasto = dynamic(() => import("./revision-gasto").then((m) => m.RevisionGasto), { ssr: false });
 import { borradorDesdeParseo, borradorVacio } from "./reglas";
 
 const MAX_PAGINAS = 20;
@@ -68,11 +70,12 @@ export function ExpenseScannerButton({ onGuardado, abrirAlMontar = false, etique
     if (abrirAlMontar) setAbierto(true);
   }, [abrirAlMontar]);
 
+  const ocrUsado = React.useRef(false);
   // Libera miniaturas y el worker de tesseract al desmontar.
   React.useEffect(
     () => () => {
       paginasRef.current.forEach((p) => p.url && URL.revokeObjectURL(p.url));
-      void liberarOcr();
+      if (ocrUsado.current) void cargarOcr().then((m) => m.liberarOcr());
     },
     [],
   );
@@ -149,7 +152,8 @@ export function ExpenseScannerButton({ onGuardado, abrirAlMontar = false, etique
       if (leer) {
         setFase("ocr");
         setProgreso({ fraccion: 0, etiqueta: "Preparando la lectura…" });
-        const salida = await ejecutarOcr({
+        ocrUsado.current = true;
+        const salida = await (await cargarOcr()).ejecutarOcr({
           pdf,
           imagenes: paginas.filter((p) => p.tipo === "imagen").map((p) => p.blob),
           hayPaginasPdf: paginas.some((p) => p.tipo === "pdf"),

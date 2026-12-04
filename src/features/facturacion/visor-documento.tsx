@@ -12,7 +12,9 @@ import {
   abrirExterno, descargarBlob, enlaceMailto, enlaceWhatsApp, generarPdf, mensajeCompartir, nombrePdf, subirPdfYFirmar,
 } from "./compartir";
 import { cargarDocumentoCompleto, crearRectificativa, mensajeError, type DocumentoCompleto } from "./datos";
-import { EditorDocumento } from "./editor-documento";
+import dynamic from "next/dynamic";
+// El editor solo hace falta en borradores: no se descarga al ver facturas emitidas.
+const EditorDocumento = dynamic(() => import("./editor-documento").then((m) => m.EditorDocumento), { ssr: false });
 import { ESTADO_TONO, conversionesPosibles, esFactura, estadoVisible, etiquetaEstado } from "./estados";
 import { ModalCobro } from "./modal-cobro";
 import { PanelFirma } from "./panel-firma";

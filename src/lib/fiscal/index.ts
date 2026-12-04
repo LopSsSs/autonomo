@@ -32,4 +32,4 @@ export {
   UMBRAL_BIEN_INVERSION,
 } from "./amortizacion";
 export { proximosPlazos, calendarioAnio, diasRestantes, avisosPlazos, ajustarInhabil, DIAS_AVISO } from "./plazos";
-export { aCentimos, deCentimos, sumar, trimestreDe, enTrimestre, hastaTrimestre, normalizaNif, fechaDeDate } from "./util";
+export { aCentimos, deCentimos, trimestreDe, enTrimestre, hastaTrimestre, normalizaNif, fechaDeDate } from "./util";

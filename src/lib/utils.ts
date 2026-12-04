@@ -36,8 +36,10 @@ export function hoyISO(): string {
   const day = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${m}-${day}`;
 }
-export function trimestreActual(d = new Date()): { anio: number; trim: number } {
-  return { anio: d.getFullYear(), trim: Math.floor(d.getMonth() / 3) + 1 };
+/** Suma días a una fecha ISO (YYYY-MM-DD) sin desfases de zona horaria. */
+export function sumarDias(iso: string, dias: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + dias)).toISOString().slice(0, 10);
 }
 export function nombreArchivoSeguro(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");

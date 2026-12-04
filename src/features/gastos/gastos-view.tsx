@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Paperclip, Plus, Receipt, Search } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorBox, Field, Input, PageHeader, Panel, Select, Spinner, Stat, Tabs, type Tone } from "@/components/glass";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
@@ -11,10 +12,11 @@ import {
 } from "@/lib/scanner/tipos";
 import { eur, fechaES, hoyISO } from "@/lib/utils";
 import { ColaPendiente } from "./cola-pendiente";
-import { EditarGasto } from "./editar-gasto";
 import { ExpenseScannerButton } from "./expense-scanner-button";
 import { borradorVacio, ETIQUETA_PERIODO, rangoPeriodo, totalesLista, type PresetPeriodo } from "./reglas";
-import { RevisionGasto } from "./revision-gasto";
+// Los modales solo se descargan al abrirse.
+const EditarGasto = dynamic(() => import("./editar-gasto").then((m) => m.EditarGasto), { ssr: false });
+const RevisionGasto = dynamic(() => import("./revision-gasto").then((m) => m.RevisionGasto), { ssr: false });
 import { useColaOffline } from "./use-cola-offline";
 
 const COLUMNAS =

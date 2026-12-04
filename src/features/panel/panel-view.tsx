@@ -10,7 +10,10 @@ import { errMsg } from "./comun";
 import { sumaPeriodo } from "./calculos";
 import { GraficoMensual } from "./grafico-mensual";
 import { MarcaAgua } from "./marca-agua";
-import { fechaCorta, proximosPlazos } from "./plazos";
+import { proximosPlazos } from "@/lib/fiscal/plazos";
+
+/** "20 abr 2026" a partir de una fecha ISO. */
+const fechaCorta = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" });
 
 type Periodo = "anio" | "trim";
 
@@ -94,7 +97,8 @@ export default function PanelView() {
   const pendiente = datos.cobros.reduce((s, c) => s + c.pendiente, 0);
   const vencidas = datos.cobros.filter((c) => c.vencida);
   const vencidasImporte = vencidas.reduce((s, c) => s + c.pendiente, 0);
-  const plazos = proximosPlazos(hoy, { autonomo, max: 5 });
+  // Mismo calendario que Fiscal (con prórroga al lunes si el plazo acaba en fin de semana).
+  const plazos = proximosPlazos(hoy, autonomo ? {} : { modelos: ["303", "111", "115", "390", "347"] }).slice(0, 5);
   const etiquetaPeriodo = periodo === "trim" ? `${datos.trim}T ${datos.anio}` : String(datos.anio);
 
   const alertas: { tono: Tone; titulo: string; texto: string; href?: string }[] = [];
@@ -219,7 +223,7 @@ export default function PanelView() {
                   <li key={`${p.modelo}-${p.periodo}`} className="flex items-center gap-3">
                     <span className="glass-badge num min-w-[3.2rem] justify-center" data-tone={tono}>{p.modelo}</span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{p.nombre} <span className="text-muted-foreground">· {p.periodo}</span></div>
+                      <div className="truncate text-sm font-medium">{p.descripcion} <span className="text-muted-foreground">· {p.periodo}</span></div>
                       <div className="text-xs text-muted-foreground">Hasta el {fechaCorta(p.fin)} · {cuando}</div>
                     </div>
                   </li>

@@ -5,7 +5,7 @@
  */
 import type { createClient } from "@/lib/supabase/client";
 import { ErrorGasto, esErrorRed, mensajeError } from "@/lib/offline/queue";
-import { normalizarNif } from "@/lib/scanner/parse-ticket";
+import { normalizarNif } from "@/lib/nif";
 import type { BorradorGasto, OcrGuardado } from "@/lib/scanner/tipos";
 import { filaBien, filaGasto, filasIva, rutaArchivo } from "./reglas";
 

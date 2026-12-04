@@ -13,12 +13,12 @@ export default async function PrivadoLayout({ children }: { children: React.Reac
   } = await sb.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: miembro } = await sb.from("miembros").select("rol, empresas(*)").eq("user_id", user.id).order("created_at").limit(1).maybeSingle();
-  const empresa = (miembro as any)?.empresas;
-  if (!miembro || !empresa) redirect("/onboarding");
-
-  const { data: perfil } = await sb.from("perfil_fiscal").select("*").eq("empresa_id", empresa.id).maybeSingle();
-  const inicial: Contexto = { userId: user.id, email: user.email ?? "", rol: (miembro as any).rol, empresa, perfil: (perfil as any) ?? null };
+  // Empresa y perfil fiscal en una sola consulta (antes eran dos viajes seguidos a la base de datos en cada página).
+  const { data: miembro } = await sb.from("miembros").select("rol, empresas(*, perfil_fiscal(*))").eq("user_id", user.id).order("created_at").limit(1).maybeSingle();
+  if (!miembro || !(miembro as any).empresas) redirect("/onboarding");
+  const { perfil_fiscal, ...empresa } = (miembro as any).empresas;
+  const perfil = Array.isArray(perfil_fiscal) ? (perfil_fiscal[0] ?? null) : (perfil_fiscal ?? null);
+  const inicial: Contexto = { userId: user.id, email: user.email ?? "", rol: (miembro as any).rol, empresa, perfil };
 
   return (
     <EmpresaProvider inicial={inicial}>

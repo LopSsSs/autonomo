@@ -1,9 +1,11 @@
 "use client";
 import * as React from "react";
 import { PageHeader, Tabs } from "@/components/glass";
-import { Conciliacion } from "./conciliacion";
-import { ImportarExtracto } from "./importar-extracto";
-import { MovimientosBanco } from "./movimientos-banco";
+import dynamic from "next/dynamic";
+// La pestaña «Banco y conciliación» se descarga al abrirla.
+const Conciliacion = dynamic(() => import("./conciliacion").then((m) => m.Conciliacion), { ssr: false });
+const ImportarExtracto = dynamic(() => import("./importar-extracto").then((m) => m.ImportarExtracto), { ssr: false });
+const MovimientosBanco = dynamic(() => import("./movimientos-banco").then((m) => m.MovimientosBanco), { ssr: false });
 import { Pendientes } from "./pendientes";
 
 type Vista = "pendientes" | "banco";

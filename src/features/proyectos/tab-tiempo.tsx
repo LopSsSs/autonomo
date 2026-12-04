@@ -2,13 +2,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { addDays } from "date-fns";
 import { Clock, FileText, Trash2 } from "lucide-react";
 import { Badge, Button, Card, Chip, EmptyState, ErrorBox, Field, IconButton, Input, Modal, Select, Spinner, Stat } from "@/components/glass";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { useToast } from "@/components/providers/toast-provider";
-import { eur, fechaES, hoyISO, r2 } from "@/lib/utils";
-import { errMsg, isoLocal, nulo, traerTodo } from "@/features/panel/comun";
+import { eur, fechaES, hoyISO, r2, sumarDias } from "@/lib/utils";
+import { errMsg, nulo, traerTodo } from "@/features/panel/comun";
 import { duracion, horasDecimal, minutosRegistro, parseHoras, type Proyecto, type RegistroTiempo, type TerceroMin } from "./tipos";
 
 const IVAS = [21, 10, 4, 0];
@@ -195,14 +194,16 @@ function ModalFacturar({
     let docId: string | null = null;
     try {
       // Las horas sin tarifa propia heredan la del proyecto (aún no están facturadas, así que se pueden actualizar).
+      // Una sola petición por tarifa distinta, en paralelo (antes: una por registro, en serie).
+      const porTarifa = new Map<number, string[]>();
       for (const r of registros.filter((x) => x.tarifa_hora === null)) {
         const t = proyectos.find((p) => p.id === r.proyecto_id)?.tarifa_hora;
-        if (t) {
-          const { error: e } = await sb.from("registros_tiempo").update({ tarifa_hora: t }).eq("id", r.id);
-          if (e) throw e;
-        }
+        if (t) porTarifa.set(t, [...(porTarifa.get(t) ?? []), r.id]);
       }
-      const vence = isoLocal(addDays(new Date(), cliente.condiciones_pago_dias));
+      const res = await Promise.all([...porTarifa].map(([t, ids]) => sb.from("registros_tiempo").update({ tarifa_hora: t }).in("id", ids)));
+      const fallo = res.find((r) => r.error)?.error;
+      if (fallo) throw fallo;
+      const vence = sumarDias(hoyISO(), cliente.condiciones_pago_dias);
       const { data, error: e1 } = await sb.from("documentos").insert({
         empresa_id: empresa.id,
         tipo: "factura",

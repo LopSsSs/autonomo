@@ -8,8 +8,17 @@ import { numForm } from "@/features/panel/comun";
 import { calcularFiscal, type DatosFiscales, type PerfilCalculo } from "./calculos";
 import { cargarDatosFiscales, mensajeError } from "./datos";
 import { TabResumen, type IdPestana } from "./tab-resumen";
-import { Tab100, Tab130, Tab303, Tab347, Tab390, TabRetenciones } from "./tab-modelos";
-import { TabBienes, TabLibros, type Alcance } from "./tab-libros";
+import dynamic from "next/dynamic";
+import type { Alcance } from "./tab-libros";
+// Las pestañas se descargan al abrirlas; la de resumen va en el primer paquete.
+const Tab100 = dynamic(() => import("./tab-modelos").then((m) => m.Tab100), { ssr: false });
+const Tab130 = dynamic(() => import("./tab-modelos").then((m) => m.Tab130), { ssr: false });
+const Tab303 = dynamic(() => import("./tab-modelos").then((m) => m.Tab303), { ssr: false });
+const Tab347 = dynamic(() => import("./tab-modelos").then((m) => m.Tab347), { ssr: false });
+const Tab390 = dynamic(() => import("./tab-modelos").then((m) => m.Tab390), { ssr: false });
+const TabRetenciones = dynamic(() => import("./tab-modelos").then((m) => m.TabRetenciones), { ssr: false });
+const TabBienes = dynamic(() => import("./tab-libros").then((m) => m.TabBienes), { ssr: false });
+const TabLibros = dynamic(() => import("./tab-libros").then((m) => m.TabLibros), { ssr: false });
 
 const ANIOS_ATRAS = 5;
 

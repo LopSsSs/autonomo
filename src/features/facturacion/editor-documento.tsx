@@ -6,7 +6,7 @@ import { ArrowLeft, FileCheck2, Info, Save } from "lucide-react";
 import { Badge, Button, Card, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/glass";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { useToast } from "@/components/providers/toast-provider";
-import { eur, hoyISO } from "@/lib/utils";
+import { eur, hoyISO, sumarDias } from "@/lib/utils";
 import { totalesForm, totalesLineas, type Totales } from "./calculo";
 import {
   cargarDocumentoCompleto, guardarBorrador, lineaDesdeDb, lineaVacia, mensajeError,
@@ -34,10 +34,6 @@ type Props = {
 
 type Maestros = { clientes: Tercero[]; productos: Producto[]; epigrafes: Epigrafe[] };
 
-function sumarDias(iso: string, dias: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + dias)).toISOString().slice(0, 10);
-}
 function normalizarIrpf(v: number | null | undefined): IrpfPct {
   const n = Math.round(Number(v ?? 0));
   return ([0, 1, 2, 7, 15].includes(n) ? n : 0) as IrpfPct;

@@ -9,7 +9,10 @@ import { errMsg, traerTodo } from "@/features/panel/comun";
 import { Cronometro, useCronometro } from "./cronometro";
 import { ModalProyecto } from "./modal-proyecto";
 import { Tablero } from "./tablero";
-import { ModalHorasManuales, TabTiempo } from "./tab-tiempo";
+import dynamic from "next/dynamic";
+// Pestaña «Tiempo» y modal de horas: se descargan al usarse.
+const ModalHorasManuales = dynamic(() => import("./tab-tiempo").then((m) => m.ModalHorasManuales), { ssr: false });
+const TabTiempo = dynamic(() => import("./tab-tiempo").then((m) => m.TabTiempo), { ssr: false });
 import { duracion, ESTADO_PROYECTO_LABEL, type Proyecto, type TerceroMin } from "./tipos";
 
 type Vista = "tablero" | "proyectos" | "tiempo";

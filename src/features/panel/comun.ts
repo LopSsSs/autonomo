@@ -45,9 +45,3 @@ export function numForm(s: string | number | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Fecha ISO local (YYYY-MM-DD) de un Date. */
-export function isoLocal(d: Date): string {
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const dia = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${m}-${dia}`;
-}

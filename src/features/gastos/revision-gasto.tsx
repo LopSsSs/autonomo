@@ -5,7 +5,7 @@ import { Button, Field, IconButton, Input, Modal, Select, Textarea } from "@/com
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { encolar, esErrorRed, mensajeError } from "@/lib/offline/queue";
-import { validarNif } from "@/lib/scanner/parse-ticket";
+import { validarNif } from "@/lib/nif";
 import {
   CATEGORIAS_GASTO, ETIQUETA_CATEGORIA, ETIQUETA_METODO, ETIQUETA_RETENCION, ETIQUETA_TIPO_DOC, METODOS_PAGO, TIPOS_DOCUMENTO,
   TIPOS_IVA, TIPOS_RETENCION,
