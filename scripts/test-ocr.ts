@@ -11,7 +11,8 @@
  */
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { extraerConClaude, MODELO_OCR_POR_DEFECTO, tipoPorExtension } from "../src/lib/scanner/claude-ocr";
+import { MODELO_OCR_POR_DEFECTO, tipoPorExtension } from "../src/lib/scanner/claude-ocr";
+import { elegirProveedorOcr } from "../src/lib/scanner/proveedor-ocr";
 import { fusionarEstructurado, parseoVacio } from "../src/lib/scanner/estructurado";
 
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -37,12 +38,12 @@ async function main() {
     console.error('Uso: npm run test:ocr -- "<ruta de factura o ticket>" [más rutas] [--nif B12345674] [--modelo id] [--solo-json]');
     process.exit(2);
   }
-  const clave = process.env.ANTHROPIC_API_KEY;
-  if (!clave) {
-    console.error("Falta ANTHROPIC_API_KEY. Añádela a .env.local (ANTHROPIC_API_KEY=sk-ant-...) o defínela en el entorno.");
+  const proveedor = elegirProveedorOcr();
+  if (!proveedor) {
+    console.error("Falta la clave de IA. Añade a .env.local GEMINI_API_KEY=... (gratuita) o ANTHROPIC_API_KEY=sk-ant-... (de pago).");
     process.exit(2);
   }
-  const modeloFinal = modelo || process.env.ANTHROPIC_OCR_MODEL || MODELO_OCR_POR_DEFECTO;
+  const modeloFinal = modelo || proveedor.modelo || (proveedor.nombre === "claude" ? MODELO_OCR_POR_DEFECTO : "gemini-2.5-flash");
 
   let fallos = 0;
   for (const ruta of rutas) {
@@ -68,7 +69,7 @@ async function main() {
 
     if (!soloJson) console.error(`\n── ${basename(ruta)} · ${tipo} · ${(datos.byteLength / 1024).toFixed(0)} KB · ${modeloFinal}`);
     const t0 = Date.now();
-    const r = await extraerConClaude({ clave, datos, tipo, modelo: modeloFinal });
+    const r = await proveedor.extraer({ clave: proveedor.clave, datos, tipo, modelo: modelo || proveedor.modelo });
     const seg = ((Date.now() - t0) / 1000).toFixed(1);
 
     if (!r.ok) {

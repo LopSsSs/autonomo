@@ -6,7 +6,8 @@
  */
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { esTipoOcr, extraerConClaude } from "@/lib/scanner/claude-ocr";
+import { esTipoOcr } from "@/lib/scanner/claude-ocr";
+import { elegirProveedorOcr } from "@/lib/scanner/proveedor-ocr";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,8 +15,8 @@ export const maxDuration = 60;
 const MAX_BYTES = 10 * 1024 * 1024;
 
 export async function POST(req: Request) {
-  const clave = process.env.ANTHROPIC_API_KEY;
-  if (!clave) {
+  const proveedor = elegirProveedorOcr();
+  if (!proveedor) {
     return NextResponse.json({ error: "Lectura con IA no configurada" }, { status: 501 });
   }
 
@@ -54,11 +55,11 @@ export async function POST(req: Request) {
   }
   if (!esTipoOcr(archivo.type)) return NextResponse.json({ error: "Formato no admitido" }, { status: 415 });
 
-  const r = await extraerConClaude({
-    clave,
+  const r = await proveedor.extraer({
+    clave: proveedor.clave,
     datos: new Uint8Array(await archivo.arrayBuffer()),
     tipo: archivo.type,
-    modelo: process.env.ANTHROPIC_OCR_MODEL || undefined,
+    modelo: proveedor.modelo,
   });
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   return NextResponse.json({ confianza: r.confianza, modelo: r.modelo, estructurado: r.estructurado });
