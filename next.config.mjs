@@ -13,6 +13,11 @@ const nextConfig = {
     return [{ source: "/:path*", headers: cabecerasSeguridad }];
   },
   eslint: { ignoreDuringBuilds: true },
-  serverExternalPackages: ["@react-pdf/renderer"],
+  serverExternalPackages: ["@react-pdf/renderer", "pdfkit"],
+  // pdfkit carga sus fuentes estándar (Helvetica…) con require dinámico: el trazado de ficheros no las ve
+  // y en Netlify faltaban, tumbando la función del servidor. Se incluyen a mano.
+  outputFileTracingIncludes: {
+    "/**": ["./node_modules/pdfkit/js/standard-fonts/**", "./node_modules/pdfkit/js/data/**"],
+  },
 };
 export default nextConfig;

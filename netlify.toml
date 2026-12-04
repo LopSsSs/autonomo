@@ -4,9 +4,13 @@
   publish = ".next"
 
 [build.environment]
-  NODE_VERSION = "20"
+  NODE_VERSION = "22"
   # Estas variables son públicas por diseño (van en el navegador): el escáner de secretos no debe bloquear el build.
   SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
+
+[functions]
+  # Fuentes estándar de pdfkit (ver next.config.mjs): necesarias para generar los PDF en el servidor.
+  included_files = ["node_modules/pdfkit/js/standard-fonts/**", "node_modules/pdfkit/js/data/**"]
