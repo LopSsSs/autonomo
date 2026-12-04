@@ -20,8 +20,8 @@ export async function contarPaginasPdf(bytes: Uint8Array): Promise<number> {
 export async function empaquetarPdf(entradas: PaginaEntrada[]): Promise<{ bytes: Uint8Array; paginas: number }> {
   if (entradas.length === 0) throw new Error("No hay páginas que empaquetar");
   const doc = await PDFDocument.create();
-  doc.setProducer("LOPS ERP");
-  doc.setCreator("LOPS ERP · Escáner de gastos");
+  doc.setProducer("Autónomo");
+  doc.setCreator("Autónomo · Escáner de gastos");
   for (const e of entradas) {
     if (e.tipo === "jpeg") {
       const img = await doc.embedJpg(e.bytes);

@@ -1,6 +1,6 @@
 {
-  "name": "LOPS ERP",
-  "short_name": "LOPS",
+  "name": "Autónomo",
+  "short_name": "Autónomo",
   "description": "Facturación, gastos y fiscalidad para autónomos y pymes de España",
   "start_url": "/panel",
   "scope": "/",

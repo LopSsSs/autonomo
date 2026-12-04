@@ -34,8 +34,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link href="/panel" className="mb-5 flex items-center gap-3 px-2 pt-1">
           <span className="logo-chico !h-11 !w-9" />
           <div className="leading-tight">
-            <div className="font-display text-xl tracking-tight">LOPS</div>
-            <div className="text-[11px] text-muted-foreground">ERP para autónomos</div>
+            <div className="font-display text-xl tracking-tight">Autónomo</div>
+            <div className="text-[11px] text-muted-foreground">Tu gestión de autónomo</div>
           </div>
         </Link>
         <nav className="flex flex-1 flex-col gap-1">
@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 lg:hidden">
         <Link href="/panel" className="flex items-center gap-2">
           <span className="logo-chico" />
-          <span className="font-display text-lg">LOPS</span>
+          <span className="font-display text-lg">Autónomo</span>
         </Link>
         <span className="max-w-[55%] truncate text-xs text-muted-foreground">{empresa.razon_social}</span>
       </header>

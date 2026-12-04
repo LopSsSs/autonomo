@@ -137,7 +137,7 @@ export default function FiscalView() {
     <div className="space-y-4">
       {cabecera}
       <Tabs<IdPestana> value={pestana} onChange={setPestana} items={items} />
-      <Aviso>Borradores de cálculo con los datos de tu ERP (facturas emitidas y gastos validados). Revísalos con tu gestoría antes de presentar en la Sede Electrónica de la AEAT.</Aviso>
+      <Aviso>Borradores de cálculo con los datos de la app (facturas emitidas y gastos validados). Revísalos con tu gestoría antes de presentar en la Sede Electrónica de la AEAT.</Aviso>
 
       {pestana === "resumen" && <TabResumen r={resultado} plazos={plazos} autonomo={autonomo} plazosAplicables={esAnioActual} onIr={setPestana} />}
       {pestana === "303" && <Tab303 r={resultado} />}

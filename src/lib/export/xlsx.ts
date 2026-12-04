@@ -87,7 +87,7 @@ export async function generarXlsx(libros: LibrosRegistro, meta: MetaLibros): Pro
   const mod = await import("exceljs");
   const ExcelJS = (mod as unknown as { default?: typeof mod }).default ?? mod;
   const wb = new ExcelJS.Workbook();
-  wb.creator = "LOPS ERP";
+  wb.creator = "Autónomo";
   wb.created = new Date();
 
   const periodo = meta.periodo ?? `Año ${meta.anio}`;

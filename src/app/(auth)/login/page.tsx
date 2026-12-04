@@ -52,7 +52,7 @@ export default function LoginPage() {
     <div className="glass-xl w-full max-w-md">
       <div className="mb-6 text-center">
         <span className="logo-chico mx-auto !h-20 !w-16 animate-flotar" />
-        <h1 className="mt-3 font-display text-4xl tracking-tight">LOPS</h1>
+        <h1 className="mt-3 font-display text-4xl tracking-tight">Autónomo</h1>
         <p className="mt-1 text-sm text-muted-foreground">Tu negocio, en orden. Facturas, gastos e impuestos en un solo sitio.</p>
       </div>
       <Suspense fallback={null}>

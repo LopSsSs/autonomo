@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-/** LOPS ERP — tokens de Tailwind (Liquid Glass + naranja). Variables HSL en src/app/globals.css */
+/** Autónomo — tokens de Tailwind (Liquid Glass + naranja). Variables HSL en src/app/globals.css */
 const config: Config = {
   darkMode: ["class"],
   content: ["./src/**/*.{ts,tsx}"],
