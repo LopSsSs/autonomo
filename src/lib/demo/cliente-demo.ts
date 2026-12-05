@@ -97,12 +97,13 @@ class Consulta implements PromiseLike<Resp> {
   private contar = false;
   private op: "select" | "insert" | "update" | "upsert" | "delete" = "select";
   private carga: Fila | Fila[] | null = null;
+  private upsertOpts: { onConflict?: string; ignoreDuplicates?: boolean } | null = null;
 
   constructor(private readonly t: string) {}
 
   select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) this.contar = true; if (o?.head) this.cabeza = true; return this; }
   insert(v: Fila | Fila[]) { this.op = "insert"; this.carga = v; return this; }
-  upsert(v: Fila | Fila[]) { this.op = "upsert"; this.carga = v; return this; }
+  upsert(v: Fila | Fila[], o?: { onConflict?: string; ignoreDuplicates?: boolean }) { this.op = "upsert"; this.carga = v; this.upsertOpts = o ?? null; return this; }
   update(v: Fila) { this.op = "update"; this.carga = v; return this; }
   delete() { this.op = "delete"; return this; }
   eq(c: string, v: unknown) { this.filtros.push((f) => igual(f[c], v)); return this; }
@@ -145,9 +146,16 @@ class Consulta implements PromiseLike<Resp> {
         id: nuevoId(), created_at: new Date().toISOString(), ...f,
       }));
       const t = tabla(this.t);
+      const colsConflicto = this.upsertOpts?.onConflict?.split(",").map((c) => c.trim()).filter(Boolean) ?? [];
       for (const f of filas) {
-        const i = this.op === "upsert" ? t.findIndex((x) => x.id === f.id) : -1;
-        if (i >= 0) t[i] = { ...t[i], ...f }; else t.push(f);
+        const i = this.op === "upsert"
+          ? t.findIndex((x) => (colsConflicto.length > 0 ? colsConflicto.every((c) => igual(x[c], f[c])) : x.id === f.id))
+          : -1;
+        if (i >= 0) {
+          if (!this.upsertOpts?.ignoreDuplicates) t[i] = { ...t[i], ...f };
+        } else {
+          t.push(f);
+        }
       }
       return this.cerrar(filas);
     }
@@ -196,6 +204,38 @@ function rpc(nombre: string, args: Fila = {}): Promise<Resp> {
   }
   if (nombre === "retencion_sugerida") return Promise.resolve(ok(15));
   if (nombre === "vf_certificado_info") return Promise.resolve(ok(null));
+  if (nombre === "camp_ya_enviados") return Promise.resolve(ok([]));
+  if (nombre === "camp_generar_token") {
+    return Promise.resolve(ok("camp_demo_0000111122223333444455556666777788889999aaaabbbbccccdddd"));
+  }
+  if (nombre === "camp_accion") {
+    const campana = tabla("campanas").find((c) => igual(c.id, args.p_campana));
+    const accion = String(args.p_accion ?? "");
+    if (!campana) return Promise.resolve({ data: null, error: { message: "Campaña inexistente", code: "42501" }, count: null, status: 404 });
+    const est = String(campana.estado ?? "");
+    const nuevo =
+      accion === "iniciar" && est === "borrador" ? "gate"
+      : accion === "reanudar" && est === "pausada" ? (campana.gate_aprobado_at ? "en_marcha" : "gate")
+      : accion === "aprobar" && est === "revision" ? "en_marcha"
+      : accion === "pausar" && (est === "gate" || est === "revision" || est === "en_marcha") ? "pausada"
+      : accion === "detener" && est !== "terminada" && est !== "detenida" ? "detenida"
+      : null;
+    if (!nuevo) {
+      return Promise.resolve({ data: null, error: { message: `No se puede «${accion}» una campaña en estado «${est}»`, code: "P0001" }, count: null, status: 400 });
+    }
+    const ahora = new Date().toISOString();
+    campana.estado = nuevo;
+    campana.motivo_pausa = nuevo === "pausada" ? "Pausada a mano" : null;
+    if (!campana.iniciada_at && nuevo === "gate") campana.iniciada_at = ahora;
+    if (accion === "aprobar") { campana.gate_aprobado_at = ahora; campana.gate_aprobado_por = USUARIO_ID; }
+    if (nuevo === "detenida") {
+      campana.terminada_at = ahora;
+      for (const e of tabla("campana_envios")) {
+        if (igual(e.campana_id, campana.id) && e.estado === "pendiente") e.estado = "quitado";
+      }
+    }
+    return Promise.resolve(ok(nuevo));
+  }
   return Promise.resolve({ data: null, error: { message: `«${nombre}» no está disponible en el modo demo (no hay base de datos).`, code: "PGRST202" }, count: null, status: 404 });
 }
 

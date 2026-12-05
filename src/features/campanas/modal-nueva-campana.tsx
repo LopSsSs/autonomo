@@ -1,0 +1,468 @@
+"use client";
+import * as React from "react";
+import { AlertTriangle, Eye, Send, ShieldAlert } from "lucide-react";
+import { Badge, Button, ErrorBox, Field, Input, Modal, Select, Spinner, Textarea } from "@/components/glass";
+import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
+import { usePuedeEscribir } from "@/components/solo-escritura";
+import { errMsg } from "@/features/panel/comun";
+import { contarPalabras, cuerpoSinPie, normalizarEmail, renderizar, validarPlantilla } from "@/lib/campanas/plantilla";
+import type { ContactoCampana, ModoCampana, PlantillaCampana } from "@/lib/campanas/tipos";
+import {
+  PIE_LEGAL_EJEMPLO,
+  cargarBajas,
+  cargarContactos,
+  cargarYaEnviados,
+  dividirEnLotes,
+  LOTE_INSERCION,
+} from "./datos";
+
+export type ResultadoNuevaCampana = {
+  campanaId: string;
+  nombre: string;
+  insertados: number;
+  saltados: number;
+};
+
+type Props = {
+  abierto: boolean;
+  onCerrar: () => void;
+  plantillas: readonly PlantillaCampana[];
+  onCreada: (resultado: ResultadoNuevaCampana) => void;
+};
+
+export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: Props) {
+  const sb = useSupabase();
+  const { empresa } = useEmpresa();
+  const puedeEscribir = usePuedeEscribir();
+
+  const [nombre, setNombre] = React.useState("");
+  const [plantillaId, setPlantillaId] = React.useState("");
+  const [asunto, setAsunto] = React.useState("");
+  const [cuerpo, setCuerpo] = React.useState("");
+  const [modo, setModo] = React.useState<ModoCampana>("simulacion");
+  const [confirmarReal, setConfirmarReal] = React.useState(false);
+  const [horarioLaboral, setHorarioLaboral] = React.useState(true);
+  const [topeHoraTexto, setTopeHoraTexto] = React.useState("200");
+  const [permiteReenvio, setPermiteReenvio] = React.useState(false);
+
+  const [cargandoDatos, setCargandoDatos] = React.useState(false);
+  const [contactos, setContactos] = React.useState<ContactoCampana[]>([]);
+  const [bajas, setBajas] = React.useState<Set<string>>(() => new Set());
+  const [yaEnviados, setYaEnviados] = React.useState<Set<string>>(() => new Set());
+
+  const [guardando, setGuardando] = React.useState(false);
+  const [progreso, setProgreso] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!abierto) return;
+    const primera = plantillas[0];
+    setNombre("");
+    setPlantillaId(primera ? primera.id : "");
+    setAsunto(primera ? primera.asunto : "");
+    setCuerpo(primera ? primera.cuerpo : `Estimado {{Nombre}}:\n\n\n\n${PIE_LEGAL_EJEMPLO}`);
+    setModo("simulacion");
+    setConfirmarReal(false);
+    setHorarioLaboral(true);
+    setTopeHoraTexto("200");
+    setPermiteReenvio(false);
+    setGuardando(false);
+    setProgreso(null);
+    setError(null);
+
+    let cancelado = false;
+    setCargandoDatos(true);
+    Promise.all([
+      cargarContactos(sb, empresa.id),
+      cargarBajas(sb, empresa.id),
+      cargarYaEnviados(sb, empresa.id),
+    ])
+      .then(([cs, bs, env]) => {
+        if (cancelado) return;
+        setContactos(cs);
+        setBajas(new Set(bs.map((b) => normalizarEmail(b.email))));
+        setYaEnviados(env);
+      })
+      .catch((e: unknown) => {
+        if (cancelado) return;
+        setError(errMsg(e));
+      })
+      .finally(() => {
+        if (!cancelado) setCargandoDatos(false);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [abierto, empresa.id, plantillas, sb]);
+
+  const alCambiarPlantilla = (idElegido: string) => {
+    setPlantillaId(idElegido);
+    if (!idElegido) return;
+    const encontrada = plantillas.find((p) => p.id === idElegido);
+    if (encontrada) {
+      setAsunto(encontrada.asunto);
+      setCuerpo(encontrada.cuerpo);
+    }
+  };
+
+  const errorPlantilla = React.useMemo(() => {
+    if (!asunto.trim()) return "Escribe un asunto para el correo.";
+    if (asunto.trim().length > 200) return "El asunto no puede superar los 200 caracteres.";
+    if (!cuerpo.trim()) return "Escribe el cuerpo del correo.";
+    if (cuerpo.trim().length > 8000) return "El cuerpo no puede superar los 8.000 caracteres.";
+    return validarPlantilla({ asunto, cuerpo });
+  }, [asunto, cuerpo]);
+
+  const topeHora = React.useMemo(() => {
+    const n = Number(topeHoraTexto);
+    if (!Number.isInteger(n) || n < 1 || n > 200) return null;
+    return n;
+  }, [topeHoraTexto]);
+
+  const palabras = React.useMemo(() => contarPalabras(cuerpoSinPie(cuerpo)), [cuerpo]);
+
+  const seleccion = React.useMemo(() => {
+    const elegibles: ContactoCampana[] = [];
+    let excluidosBaja = 0;
+    let excluidosYaEnviado = 0;
+    for (const c of contactos) {
+      const correo = normalizarEmail(c.email);
+      if (bajas.has(correo)) {
+        excluidosBaja++;
+        continue;
+      }
+      if (!permiteReenvio && yaEnviados.has(correo)) {
+        excluidosYaEnviado++;
+        continue;
+      }
+      elegibles.push(c);
+    }
+    return { elegibles, excluidosBaja, excluidosYaEnviado };
+  }, [contactos, bajas, yaEnviados, permiteReenvio]);
+
+  const vistasPrevias = React.useMemo(() => {
+    return seleccion.elegibles.slice(0, 3).map((c) => {
+      try {
+        const res = renderizar({ asunto, cuerpo }, { nombre: c.nombre, empresa: c.empresa_nombre });
+        return { contacto: c, ok: true as const, asunto: res.asunto, cuerpo: res.cuerpo };
+      } catch (e: unknown) {
+        return { contacto: c, ok: false as const, error: errMsg(e) };
+      }
+    });
+  }, [seleccion.elegibles, asunto, cuerpo]);
+
+  const puedeCrear =
+    puedeEscribir &&
+    !cargandoDatos &&
+    !guardando &&
+    nombre.trim().length > 0 &&
+    nombre.trim().length <= 120 &&
+    errorPlantilla === null &&
+    topeHora !== null &&
+    seleccion.elegibles.length > 0 &&
+    (modo === "simulacion" || confirmarReal);
+
+  const crearCampana = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!puedeCrear || topeHora === null) return;
+    setError(null);
+    setGuardando(true);
+    setProgreso("Preparando correos renderizados…");
+
+    try {
+      const plantillaBase = { asunto: asunto.trim(), cuerpo: cuerpo.trim() };
+      const enviosPreparados: {
+        contacto_id: string;
+        email: string;
+        nombre: string;
+        empresa_nombre: string;
+        asunto: string;
+        cuerpo: string;
+        orden: number;
+      }[] = [];
+      let saltados = 0;
+
+      seleccion.elegibles.forEach((c, indice) => {
+        try {
+          const r = renderizar(plantillaBase, { nombre: c.nombre, empresa: c.empresa_nombre });
+          const asuntoOk = r.asunto.trim();
+          const cuerpoOk = r.cuerpo.trim();
+          if (!asuntoOk || asuntoOk.length > 200 || !cuerpoOk || cuerpoOk.length > 8000) {
+            saltados++;
+            return;
+          }
+          enviosPreparados.push({
+            contacto_id: c.id,
+            email: normalizarEmail(c.email),
+            nombre: c.nombre.slice(0, 120),
+            empresa_nombre: c.empresa_nombre.slice(0, 160),
+            asunto: asuntoOk,
+            cuerpo: cuerpoOk,
+            orden: indice,
+          });
+        } catch {
+          saltados++;
+        }
+      });
+
+      if (enviosPreparados.length === 0) {
+        throw new Error("No se ha podido renderizar ningún correo válido para los destinatarios elegidos.");
+      }
+
+      setProgreso("Creando campaña…");
+      const { data: creada, error: errCamp } = await sb
+        .from("campanas")
+        .insert({
+          empresa_id: empresa.id,
+          nombre: nombre.trim().slice(0, 120),
+          plantilla_id: plantillaId || null,
+          asunto: plantillaBase.asunto,
+          cuerpo: plantillaBase.cuerpo,
+          modo,
+          estado: "borrador",
+          horario_laboral: horarioLaboral,
+          tope_hora: topeHora,
+          permite_reenvio: permiteReenvio,
+        })
+        .select("id")
+        .single();
+
+      if (errCamp || !creada) {
+        throw new Error(errMsg(errCamp ?? "No se pudo crear la campaña."));
+      }
+
+      const campanaId = String((creada as { id: unknown }).id);
+      const lotes = dividirEnLotes(enviosPreparados, LOTE_INSERCION);
+      let insertados = 0;
+
+      for (const lote of lotes) {
+        const filas = lote.map((e) => ({
+          ...e,
+          campana_id: campanaId,
+          empresa_id: empresa.id,
+          estado: "pendiente",
+        }));
+        const { error: errLote } = await sb.from("campana_envios").insert(filas);
+        if (errLote) {
+          throw new Error(
+            `Campaña creada (${insertados}/${enviosPreparados.length} envíos guardados), pero falló un lote: ${errMsg(errLote)}`,
+          );
+        }
+        insertados += lote.length;
+        setProgreso(`Guardando cola de envíos… ${insertados} / ${enviosPreparados.length}`);
+      }
+
+      onCreada({ campanaId, nombre: nombre.trim(), insertados, saltados });
+      onCerrar();
+    } catch (e: unknown) {
+      setError(errMsg(e));
+    } finally {
+      setGuardando(false);
+      setProgreso(null);
+    }
+  };
+
+  return (
+    <Modal
+      open={abierto}
+      onClose={() => { if (!guardando) onCerrar(); }}
+      title="Nueva campaña"
+      size="xl"
+      footer={
+        <>
+          <Button variant="ghost" disabled={guardando} onClick={onCerrar}>Cancelar</Button>
+          <Button
+            variant="primary"
+            icon={<Send className="h-4 w-4" />}
+            loading={guardando}
+            disabled={!puedeCrear}
+            onClick={(e) => void crearCampana(e)}
+          >
+            Crear borrador ({seleccion.elegibles.length})
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={(e) => void crearCampana(e)} className="space-y-4">
+        {error && (
+          <div role="alert">
+            <ErrorBox message={error} />
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Nombre de la campaña" error={nombre.length > 120 ? "Máximo 120 caracteres." : null}>
+            <Input
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              maxLength={120}
+              placeholder="Ej. Seguro decenal · enero"
+              required
+            />
+          </Field>
+          <Field label="Plantilla base">
+            <Select value={plantillaId} onChange={(e) => alCambiarPlantilla(e.target.value)}>
+              <option value="">Escribir desde cero</option>
+              {plantillas.map((p) => (
+                <option key={p.id} value={p.id}>{p.nombre}</option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+
+        <Field label="Asunto (editable)">
+          <Input
+            value={asunto}
+            onChange={(e) => setAsunto(e.target.value)}
+            maxLength={200}
+            placeholder="Ej. Colaboración en obra nueva · {{Empresa}}"
+            required
+          />
+        </Field>
+
+        <Field
+          label="Cuerpo del correo (texto plano · editable)"
+          hint={`Variables permitidas: {{Nombre}} y {{Empresa}}. Pie legal obligatorio con «indicando BAJA». ${palabras} palabras (sin pie legal).`}
+        >
+          <Textarea
+            rows={7}
+            value={cuerpo}
+            onChange={(e) => setCuerpo(e.target.value)}
+            maxLength={8000}
+            required
+          />
+        </Field>
+
+        {errorPlantilla && (
+          <div role="alert" className="flex items-start gap-2 rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span>{errorPlantilla}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:grid-cols-3">
+          <Field label="Modo de envío">
+            <Select
+              value={modo}
+              onChange={(e) => {
+                const v = e.target.value as ModoCampana;
+                setModo(v);
+                if (v === "simulacion") setConfirmarReal(false);
+              }}
+            >
+              <option value="simulacion">Simulación (recomendado primero)</option>
+              <option value="real">Real (envía correos de verdad)</option>
+            </Select>
+          </Field>
+          <Field label="Tope por hora (1-200)" error={topeHora === null ? "Debe ser un entero entre 1 y 200." : null}>
+            <Input
+              type="number"
+              min={1}
+              max={200}
+              step={1}
+              value={topeHoraTexto}
+              onChange={(e) => setTopeHoraTexto(e.target.value)}
+            />
+          </Field>
+          <div className="flex flex-col justify-center gap-2 pt-2 text-sm sm:pt-5">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={horarioLaboral}
+                onChange={(e) => setHorarioLaboral(e.target.checked)}
+                className="h-4 w-4 accent-orange-500"
+              />
+              <span>Solo horario laboral</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={permiteReenvio}
+                onChange={(e) => setPermiteReenvio(e.target.checked)}
+                className="h-4 w-4 accent-orange-500"
+              />
+              <span>Permitir reenvío</span>
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground sm:col-span-3">
+            Horario laboral (Europe/Madrid): lunes a viernes, de 9:00 a 14:00 y de 16:00 a 19:30. Se crea en estado borrador y siempre empezará por los 10 primeros para tu revisión.
+          </p>
+        </div>
+
+        {modo === "real" && (
+          <div className="rounded-2xl border border-orange-400/40 bg-orange-500/10 p-4 text-sm">
+            <div className="mb-2 flex items-center gap-2 font-semibold text-orange-200">
+              <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden />
+              <span>Doble cerrojo de modo real</span>
+            </div>
+            <label className="flex cursor-pointer items-start gap-2.5 text-orange-100/90">
+              <input
+                type="checkbox"
+                checked={confirmarReal}
+                onChange={(e) => setConfirmarReal(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 accent-orange-500"
+              />
+              <span>
+                Confirmo que esta campaña es <strong>REAL</strong> y enviará correos a clientes cuando la inicie y el trabajador tenga <code>LIVE_SEND=true</code>.
+              </span>
+            </label>
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-semibold">Destinatarios</div>
+            {cargandoDatos ? (
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground"><Spinner className="h-3.5 w-3.5" /> Calculando…</span>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                <Badge tone={seleccion.elegibles.length > 0 ? "ok" : "warn"}>{seleccion.elegibles.length} elegibles</Badge>
+                <Badge tone="neutral">{contactos.length} contactos</Badge>
+                {seleccion.excluidosBaja > 0 && <Badge tone="bad">{seleccion.excluidosBaja} bajas excluidas</Badge>}
+                {seleccion.excluidosYaEnviado > 0 && <Badge tone="info">{seleccion.excluidosYaEnviado} ya enviados</Badge>}
+              </div>
+            )}
+          </div>
+          {!cargandoDatos && seleccion.elegibles.length === 0 && (
+            <p className="mt-2 text-xs text-orange-200">
+              No hay contactos disponibles con estos filtros. Importa contactos primero o revisa la casilla «Permitir reenvío».
+            </p>
+          )}
+        </div>
+
+        {!cargandoDatos && vistasPrevias.length > 0 && (
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+              <Eye className="h-4 w-4 text-orange-300" aria-hidden />
+              <span>Vista previa exacta de los {vistasPrevias.length} primeros</span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              {vistasPrevias.map((vp) => (
+                <div key={vp.contacto.id} className="rounded-2xl border border-white/10 bg-black/25 p-3.5 text-xs leading-relaxed">
+                  <div className="truncate font-semibold text-foreground">{vp.contacto.nombre || vp.contacto.empresa_nombre || vp.contacto.email}</div>
+                  <div className="mb-2 truncate text-muted-foreground">Para: {vp.contacto.email}</div>
+                  {vp.ok ? (
+                    <>
+                      <div className="mb-2 border-b border-white/10 pb-1.5 font-medium text-orange-200">{vp.asunto}</div>
+                      <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-sans text-muted-foreground">{vp.cuerpo}</pre>
+                    </>
+                  ) : (
+                    <p role="alert" className="text-red-300">Se saltará este contacto: {vp.error}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {progreso && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Spinner className="h-4 w-4" />
+            <span>{progreso}</span>
+          </div>
+        )}
+      </form>
+    </Modal>
+  );
+}

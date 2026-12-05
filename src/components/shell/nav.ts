@@ -1,4 +1,4 @@
-import { LayoutDashboard, FileText, Receipt, Wallet, Landmark, Users, FolderKanban, Settings, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, FileText, Receipt, Wallet, Landmark, Users, FolderKanban, Megaphone, Settings, type LucideIcon } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; principal?: boolean };
 
@@ -10,5 +10,6 @@ export const NAV: NavItem[] = [
   { href: "/fiscal", label: "Fiscal", icon: Landmark, principal: true },
   { href: "/clientes", label: "Clientes", icon: Users },
   { href: "/proyectos", label: "Proyectos", icon: FolderKanban },
+  { href: "/campanas", label: "Campañas", icon: Megaphone },
   { href: "/ajustes", label: "Ajustes", icon: Settings },
 ];

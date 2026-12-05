@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh">
-      <div className="app-backdrop" aria-hidden />
+      <div className="app-backdrop" aria-hidden><div className="logo-marca logo-marca--app" /></div>
       {/* Barra lateral (escritorio) */}
       <aside className="glass-sidebar fixed bottom-4 left-4 top-4 z-30 hidden w-[17rem] flex-col p-4 lg:flex">
         <HazLaser />

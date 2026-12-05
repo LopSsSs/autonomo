@@ -112,6 +112,11 @@
             mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
   }
   .logo-marca--fondo { right: -8%; top: 4%; width: min(52vw, 640px); aspect-ratio: 452/575; transform: rotate(7deg); }
+  /* Logo grande de fondo en toda la app (fijo: no se mueve al desplazar). En escritorio se centra en la zona de contenido. */
+  .logo-marca--app {
+    left: 50%; top: 52%; height: min(86vh, 880px); aspect-ratio: 452/575; translate: -50% -50%; opacity: .32;
+  }
+  @media (min-width: 1024px) { .logo-marca--app { left: calc(50% + 9rem); } }
   .logo-marca--tarjeta { right: -6%; top: -8%; width: 58%; aspect-ratio: 452/575; opacity: .5; filter: none; }
   .logo-chico { width: 1.9rem; height: 2.4rem; background: url("/logo.png") center / contain no-repeat; display: inline-block; }
 

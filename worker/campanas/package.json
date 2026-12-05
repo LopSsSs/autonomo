@@ -1,0 +1,24 @@
+{
+  "name": "autonomo-trabajador-campanas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Trabajador de la pestaña Campañas de Autónomo: envío SMTP con Gate 10/10, buzón IMAP, limpieza y respuestas con IA",
+  "type": "module",
+  "scripts": {
+    "start": "tsx --env-file=.env trabajador.ts",
+    "check": "tsc --noEmit -p ."
+  },
+  "engines": { "node": ">=20.6" },
+  "dependencies": {
+    "@google/genai": "^2.30.0",
+    "@supabase/supabase-js": "^2.49.4",
+    "imapflow": "^2.9.1",
+    "mailparser": "^3.12.4",
+    "nodemailer": "10.0.10",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.18",
+    "typescript": "^5.8.3"
+  }
+}

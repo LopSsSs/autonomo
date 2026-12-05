@@ -8,7 +8,7 @@ let cliente: ReturnType<typeof createBrowserClient> | null = null;
 /** RPC que solo leen: no caducan la caché de vistas (el resto de RPC escriben). */
 const RPC_LECTURA = new Set([
   "modelo_303", "presupuesto_publico", "regla_70", "retencion_sugerida", "sugerir_conciliacion",
-  "vf_certificado_info", "vf_verificar_cadena", "resumen_panel",
+  "vf_certificado_info", "vf_verificar_cadena", "resumen_panel", "camp_ya_enviados",
 ]);
 
 /** ¿Esta petición a PostgREST modifica datos? (tablas: POST/PATCH/PUT/DELETE; RPC: todas salvo las de lectura) */

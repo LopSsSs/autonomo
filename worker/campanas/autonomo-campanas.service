@@ -1,0 +1,23 @@
+[Unit]
+Description=Autónomo · trabajador de campañas
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=campanas
+WorkingDirectory=/opt/autonomo/worker/campanas
+ExecStart=/usr/bin/npm start --silent
+Restart=on-failure
+RestartSec=30
+# Al parar, espera a que termine el envío en curso.
+KillSignal=SIGTERM
+TimeoutStopSec=75
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/autonomo/worker/campanas
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
