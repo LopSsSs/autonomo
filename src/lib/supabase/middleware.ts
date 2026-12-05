@@ -1,7 +1,8 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLICAS = ["/login", "/registro", "/p/", "/api/public", "/offline"];
+// /api/cron/ se autentica con CRON_SECRET (secretoCronValido), no con la sesión: sin esto el cron acababa en /login.
+const PUBLICAS = ["/login", "/registro", "/p/", "/api/public", "/api/cron/", "/offline"];
 
 /** Refresca la sesión y protege las rutas privadas. */
 export async function updateSession(request: NextRequest) {
