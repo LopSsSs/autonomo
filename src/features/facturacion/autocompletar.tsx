@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Input } from "@/components/glass";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +24,10 @@ export function Autocompletar({
   const [abierto, setAbierto] = React.useState(false);
   const [activo, setActivo] = React.useState(0);
   const caja = React.useRef<HTMLDivElement>(null);
+  const lista = React.useRef<HTMLUListElement>(null);
   const idLista = React.useId();
+  // La lista se pinta en <body> (las tarjetas de cristal y la barra inferior fija la tapaban).
+  const [pos, setPos] = React.useState<React.CSSProperties | null>(null);
 
   const filtradas = React.useMemo(() => {
     const q = valor.trim().toLowerCase();
@@ -35,11 +39,38 @@ export function Autocompletar({
   React.useEffect(() => {
     if (!abierto) return;
     const fuera = (e: MouseEvent) => {
-      if (caja.current && !caja.current.contains(e.target as Node)) setAbierto(false);
+      const t = e.target as Node;
+      if (caja.current?.contains(t) || lista.current?.contains(t)) return;
+      setAbierto(false);
     };
     document.addEventListener("mousedown", fuera);
     return () => document.removeEventListener("mousedown", fuera);
   }, [abierto]);
+
+  const visible = abierto && filtradas.length > 0;
+  React.useLayoutEffect(() => {
+    if (!visible) return;
+    const colocar = () => {
+      const r = caja.current?.getBoundingClientRect();
+      if (!r) return;
+      const barraInferior = window.matchMedia("(max-width: 1023px)").matches ? 96 : 12;
+      const abajo = window.innerHeight - r.bottom - barraInferior;
+      const arriba = r.top - 12;
+      const haciaArriba = abajo < 200 && arriba > abajo;
+      const alto = Math.max(120, Math.min(256, haciaArriba ? arriba : abajo));
+      setPos({
+        position: "fixed", left: r.left, width: r.width, maxHeight: alto, zIndex: 70,
+        ...(haciaArriba ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+      });
+    };
+    colocar();
+    window.addEventListener("resize", colocar);
+    window.addEventListener("scroll", colocar, true);
+    return () => {
+      window.removeEventListener("resize", colocar);
+      window.removeEventListener("scroll", colocar, true);
+    };
+  }, [visible]);
 
   const elegir = (o: Opcion) => {
     onElegir(o);
@@ -81,8 +112,8 @@ export function Autocompletar({
           }
         }}
       />
-      {abierto && filtradas.length > 0 && (
-        <ul id={idLista} role="listbox" className="glass-menu absolute left-0 right-0 z-30 mt-1 max-h-64 overflow-y-auto p-1">
+      {visible && pos && createPortal(
+        <ul ref={lista} id={idLista} role="listbox" style={pos} className="glass-menu overflow-y-auto p-1">
           {filtradas.map((o, i) => (
             <li key={o.id} role="option" aria-selected={i === activo}>
               <button
@@ -96,7 +127,8 @@ export function Autocompletar({
               </button>
             </li>
           ))}
-        </ul>
+        </ul>,
+        document.body,
       )}
     </div>
   );
