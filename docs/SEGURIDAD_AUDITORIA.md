@@ -37,3 +37,26 @@ línea, el OCR corta en la 9.ª llamada por minuto y el borrado de empresa en ca
 - **Anon con RPC públicas** (`presupuesto_publico`, `responder_presupuesto`): es intencionado (enlace con token de 192 bits).
 - **CSP completa**: solo se fija `frame-ancestors`; una CSP estricta necesita ajuste para tesseract.js/workers.
 - **Clave de Anthropic**: solo en variables de entorno del servidor; el OCR real sigue SIN probar con la API (ver README).
+
+## Auditoría autonomo-pro · 05-12
+| Punto | Medida | Estado |
+|---|---|---|
+| Rol asesor | `puede_escribir_empresa()` en 32 políticas insert/update, 9 de Storage y 4 funciones SECURITY DEFINER (0012, 0014) | Listo en local, sin aplicar |
+| Subidas | `allowed_mime_types` y `file_size_limit` en tickets, logos (sin SVG) y pdfs (0013) | Listo en local, sin aplicar |
+| Fuerza bruta en enlaces públicos | `limite_peticion` (0017): 10/min por IP resumida con SHA-256, con respaldo en memoria | Listo en local, sin aplicar |
+| Cron | `CRON_SECRET` con `timingSafeEqual` sobre SHA-256 y token del trabajador en BD (0015) | Listo en local, sin aplicar |
+| Borradores | Guardado transaccional con `FOR UPDATE`, bloqueo de documentos emitidos y rechazo de líneas ajenas (0016) | Listo en local, sin aplicar |
+| Cabeceras | HSTS y COOP; CSP Report-Only | En código, sin desplegar |
+| Modo demo | Solo `NODE_ENV=development` y `NEXT_PUBLIC_DEMO=1`; carpeta `.next-demo` | En código |
+| Red Team DeepSeek | Ronda 1: APROBADO, pero solo leyó las migraciones 0011-0014. Ronda 2 dirigida en curso. | — |
+Nota: `x-forwarded-for` lo fija el proxy de Netlify; fuera de Netlify podría falsificarse (el límite sería por petición, no por IP real).
+
+### Segunda tanda 05-12
+| Punto | Medida | Estado |
+|---|---|---|
+| IP para el límite | `ipCliente()`: primero `x-nf-client-connection-ip` (Netlify) y después el ÚLTIMO salto de `x-forwarded-for`; solo caracteres de IP | Corregido (fallo señalado por DeepSeek en la ronda 2) |
+| Email | `/api/compartir/email`: sesión obligatoria, documento leído por RLS, asesor bloqueado, texto compuesto en el servidor, enlaces solo `…/storage/v1/object/sign/` del propio proyecto, cabeceras sin CR/LF, 20 envíos/h por usuario, historial (0020) sin cuerpo | En código; 0020 sin aplicar |
+| Recurrencias | `generar_recurrencias` SECURITY DEFINER con token del trabajador; columnas dinámicas con `quote_ident`; FK compuestas `(id, empresa_id)` contra plantillas de otra empresa; facturas solo como borrador | En código; 0019 sin aplicar |
+| XML AEAT | Rechazo de DTD/entidades y referencias numéricas acotadas | Hecho, con tests |
+| Tipado | 0 `any` (eliminados 7 heredados en layout, proveedor y ajustes); ESLint con `no-explicit-any: error` y 0 avisos | Hecho |
+| Red Team DeepSeek | Ronda 2: RECHAZADO (límite por IP), corregido. Ronda 3 sobre email, 0019, 0020, ipCliente y respuesta.ts: **APROBADO**. Su análisis es superficial (no cita líneas y atribuye `req.ip` al código): no sustituye una auditoría humana. | — |

@@ -1,5 +1,6 @@
 /**
  * OCR de tickets y facturas (solo cliente).
+ * 0) Si es un PDF digital, se lee su texto nativo (pdfjs-dist) sin IA ni OCR.
  * 1) Si el servidor tiene ANTHROPIC_API_KEY, /api/ocr lee el PDF con la API de Claude (salida estructurada).
  * 2) Si no (501), no hay red o falla, tesseract.js (español) en un Web Worker sobre las imágenes de las páginas.
  * El texto resultante pasa por `parseTicket` (reglas fiscales españolas).
@@ -7,6 +8,7 @@
 import { parseTicket } from "./parse-ticket";
 import { fusionarEstructurado, parseoVacio, type EstructuradoTicket } from "./estructurado";
 import type { ResultadoOcr, TicketParseado } from "./tipos";
+import { motorTextoPdf } from "./texto-pdf";
 
 export type AlProgreso = (fraccion: number, etiqueta: string) => void;
 
@@ -116,6 +118,19 @@ export interface SalidaOcr {
 
 export async function ejecutarOcr(e: EntradaOcr): Promise<SalidaOcr> {
   const avisos: string[] = [];
+
+  // 0) Texto nativo del PDF (facturas digitales): gratis, exacto y sin salir del dispositivo.
+  if (e.hayPaginasPdf) {
+    e.alProgreso?.(0.02, "Buscando el texto del PDF…");
+    const r = await motorTextoPdf().leer(e.pdf);
+    if (r) {
+      const parseado = parseTicket(r.texto, { nifEmpresa: e.nifEmpresa });
+      if (parseado.total != null) {
+        e.alProgreso?.(1, "Lectura completada");
+        return { resultado: r, parseado, avisos: parseado.avisos };
+      }
+    }
+  }
   const enLinea = typeof navigator === "undefined" ? true : navigator.onLine;
 
   if (enLinea && remotoDisponible !== false) {

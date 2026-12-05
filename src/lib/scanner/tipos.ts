@@ -93,7 +93,15 @@ export interface TicketParseado {
   avisos: string[];
 }
 
-export type MotorOcr = "tesseract" | "claude";
+/** Motores de lectura, del más barato al más caro: texto nativo del PDF, IA del servidor y OCR local. */
+export type MotorOcr = "texto_pdf" | "claude" | "tesseract";
+
+/** Contrato común de un motor de lectura (permite añadir motores sin tocar la orquestación). */
+export interface MotorLectura<E> {
+  id: MotorOcr;
+  /** Devuelve null si el motor no puede leer esta entrada (y se pasa al siguiente). */
+  leer(entrada: E): Promise<ResultadoOcr | null>;
+}
 
 /** Salida del motor OCR (texto + confianza) o de la API estructurada. */
 export interface ResultadoOcr {

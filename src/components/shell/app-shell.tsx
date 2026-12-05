@@ -7,6 +7,7 @@ import { NAV } from "./nav";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { Modal, HazLaser } from "@/components/glass";
 import { cn } from "@/lib/utils";
+import { purgarCache } from "@/lib/cache-vistas";
 
 function activo(path: string, href: string) {
   return path === href || path.startsWith(href + "/");
@@ -16,10 +17,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const sb = useSupabase();
-  const { empresa, email } = useEmpresa();
+  const { empresa, email, rol } = useEmpresa();
   const [mas, setMas] = React.useState(false);
 
   async function salir() {
+    purgarCache(); // nada de la empresa queda en memoria para el siguiente usuario de este navegador
     await sb.auth.signOut();
     router.push("/login");
     router.refresh();
@@ -62,6 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="px-2 text-xs">
           <div className="truncate font-semibold">{empresa.razon_social}</div>
           <div className="truncate text-muted-foreground">{email}</div>
+          {rol === "asesor" && <div className="mt-1 inline-block rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300">Asesor · solo lectura</div>}
         </div>
         <button onClick={salir} className="mt-3 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm text-muted-foreground transition hover:bg-white/8 hover:text-white">
           <LogOut className="h-4 w-4" /> Cerrar sesión

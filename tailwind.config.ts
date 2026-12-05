@@ -1,3 +1,4 @@
+import animate from "tailwindcss-animate";
 import type { Config } from "tailwindcss";
 
 /** Autónomo — tokens de Tailwind (Liquid Glass + naranja). Variables HSL en src/app/globals.css */
@@ -45,6 +46,6 @@ const config: Config = {
       animation: { flotar: "flotar 6s ease-in-out infinite", aparecer: "aparecer .35s cubic-bezier(.2,.9,.3,1) backwards" },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [animate],
 };
 export default config;

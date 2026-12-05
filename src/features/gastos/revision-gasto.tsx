@@ -37,6 +37,8 @@ export interface PropsRevision {
   onVerPdf?: (path: string) => void;
   onGuardado: (r: { encolado: boolean; id: string }) => void;
   onEliminado?: () => void;
+  /** Contenido extra al final (p. ej. la programación de la repetición del gasto). */
+  extra?: React.ReactNode;
 }
 
 type Tono = "error" | "aviso" | "info";
@@ -397,6 +399,7 @@ export function RevisionGasto(p: PropsRevision) {
             </ul>
           </Caja>
         )}
+        {p.extra}
       </div>
     </Modal>
   );

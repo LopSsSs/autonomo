@@ -128,7 +128,8 @@ export function ExpenseScannerButton({ onGuardado, abrirAlMontar = false, etique
 
   const quitar = (id: string) =>
     setPaginas((prev) => {
-      prev.find((p) => p.id === id)?.url && URL.revokeObjectURL(prev.find((p) => p.id === id)!.url!);
+      const url = prev.find((p) => p.id === id)?.url;
+      if (url) URL.revokeObjectURL(url);
       return prev.filter((p) => p.id !== id);
     });
 

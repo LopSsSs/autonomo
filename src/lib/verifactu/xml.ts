@@ -55,7 +55,12 @@ export type DocumentoBD = {
   motivo_rectificacion: string | null;
   notas: string | null;
   pais_receptor: string | null;
-  rectificada: { nif: string; numero: string; fecha: string } | null;
+  /** Factura simplificada (F2) o rectificativa de una simplificada (R5): sin bloque Destinatarios. */
+  es_simplificada?: boolean | null;
+  /** Rectificativa por sustitución (S, con ImporteRectificacion) o por diferencias (I). Por defecto I. */
+  tipo_rectificativa?: "S" | "I" | null;
+  /** base/cuota/recargo de la factura rectificada: obligatorios en las rectificativas por sustitución (S). */
+  rectificada: { nif: string; numero: string; fecha: string; base?: number | string | null; cuota?: number | string | null; recargo?: number | string | null } | null;
 };
 export type ElementoLote = { registro: RegistroBD; documento: DocumentoBD; lineas: LineaBD[] };
 export type SistemaInformatico = {
@@ -84,7 +89,6 @@ export function esc(v: string): string {
 }
 /** Elimina caracteres de control no admitidos por XML 1.0 y normaliza espacios. */
 function limpio(v: string | null | undefined): string {
-  // eslint-disable-next-line no-control-regex
   return (v ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/\s+/g, " ").trim();
 }
 function recorta(v: string, max: number): string {
@@ -232,28 +236,37 @@ export function xmlRegistroAlta(el: ElementoLote, sis: SistemaInformatico): stri
   comprobarComun(p, r);
   comprobarSistema(p, sis);
   const tipoFac = r.tipo_factura ?? "";
-  comprobar(p, tipoFac === "F1" || tipoFac === "R1", `TipoFactura ${tipoFac} no soportado`);
+  comprobar(p, tipoFac === "F1" || tipoFac === "F2" || tipoFac === "R1" || tipoFac === "R5", `TipoFactura ${tipoFac} no soportado`);
+  const esRect = tipoFac === "R1" || tipoFac === "R5";
+  const sinDestinatario = tipoFac === "F2" || tipoFac === "R5";
+  const tipoRect = d.tipo_rectificativa === "S" ? "S" : "I";
   comprobar(p, RE.importe.test(r.cuota_total ?? ""), "CuotaTotal");
   comprobar(p, RE.importe.test(r.importe_total ?? ""), "ImporteTotal");
   const emisorNombre = recorta(limpio(d.emisor_nombre), 120);
   comprobar(p, emisorNombre.length > 0, "NombreRazonEmisor");
   const destNombre = recorta(limpio(d.receptor_nombre), 120);
-  comprobar(p, destNombre.length > 0, "Nombre del destinatario");
   const pais = (d.pais_receptor ?? "ES").toUpperCase().trim() || "ES";
   const destId = nifNorm(d.receptor_nif);
-  if (pais === "ES") comprobar(p, RE.nif.test(destId), "NIF del destinatario (9 caracteres)");
-  else comprobar(p, destId.length >= 1 && destId.length <= 20, "Identificación del destinatario extranjero (1-20)");
+  if (!sinDestinatario) {
+    comprobar(p, destNombre.length > 0, "Nombre del destinatario");
+    if (pais === "ES") comprobar(p, RE.nif.test(destId), "NIF del destinatario (9 caracteres)");
+    else comprobar(p, destId.length >= 1 && destId.length <= 20, "Identificación del destinatario extranjero (1-20)");
+  }
   const dets = desglose(el.lineas);
   comprobar(p, dets.length >= 1 && dets.length <= 12, "Desglose: entre 1 y 12 detalles");
   for (const x of dets) {
     comprobar(p, RE.importe.test(imp(x.base)), "BaseImponible fuera de rango");
     if (x.tipo !== undefined) comprobar(p, RE.tipo.test(imp(x.tipo)), "TipoImpositivo");
   }
-  if (tipoFac === "R1") {
+  if (esRect) {
     comprobar(p, !!d.rectificada, "Falta la factura rectificada");
     if (d.rectificada) {
       comprobar(p, RE.nif.test(nifNorm(d.rectificada.nif)), "NIF de la factura rectificada");
       comprobar(p, RE.fecha.test(d.rectificada.fecha), "Fecha de la factura rectificada");
+      if (tipoRect === "S") {
+        comprobar(p, RE.importe.test(imp(Number(d.rectificada.base))) && d.rectificada.base != null, "BaseRectificada de la factura sustituida");
+        comprobar(p, RE.importe.test(imp(Number(d.rectificada.cuota))) && d.rectificada.cuota != null, "CuotaRectificada de la factura sustituida");
+      }
     }
   }
   if (p.length) throw new ErrorValidacionXml(p);
@@ -264,8 +277,8 @@ export function xmlRegistroAlta(el: ElementoLote, sis: SistemaInformatico): stri
   if (r.subsanacion) x += t("Subsanacion", r.subsanacion);
   if (r.rechazo_previo) x += t("RechazoPrevio", r.rechazo_previo);
   x += t("TipoFactura", tipoFac);
-  if (tipoFac === "R1" && d.rectificada) {
-    x += t("TipoRectificativa", "I");
+  if (esRect && d.rectificada) {
+    x += t("TipoRectificativa", tipoRect);
     x += e(
       "sf",
       "FacturasRectificadas",
@@ -275,13 +288,25 @@ export function xmlRegistroAlta(el: ElementoLote, sis: SistemaInformatico): stri
         t("IDEmisorFactura", nifNorm(d.rectificada.nif)) + t("NumSerieFactura", d.rectificada.numero) + t("FechaExpedicionFactura", d.rectificada.fecha),
       ),
     );
+    if (tipoRect === "S") {
+      // DesgloseRectificacionType (XSD oficial): base y cuota de la factura sustituida; recargo solo si lo hubo.
+      const rec = Number(d.rectificada.recargo ?? 0);
+      x += e(
+        "sf",
+        "ImporteRectificacion",
+        t("BaseRectificada", imp(Number(d.rectificada.base))) +
+          t("CuotaRectificada", imp(Number(d.rectificada.cuota))) +
+          (rec !== 0 ? t("CuotaRecargoRectificado", imp(rec)) : ""),
+      );
+    }
   }
   x += t("DescripcionOperacion", descripcionOperacion(el));
   const idDest =
     pais === "ES"
       ? t("NIF", destId)
       : e("sf", "IDOtro", t("CodigoPais", pais) + t("IDType", PAISES_UE.has(pais) ? "02" : "04") + t("ID", destId));
-  x += e("sf", "Destinatarios", e("sf", "IDDestinatario", t("NombreRazon", destNombre) + idDest));
+  // F2/R5 (simplificadas): sin bloque Destinatarios.
+  if (!sinDestinatario) x += e("sf", "Destinatarios", e("sf", "IDDestinatario", t("NombreRazon", destNombre) + idDest));
   x += e("sf", "Desglose", dets.map(xmlDetalle).join(""));
   x += t("CuotaTotal", r.cuota_total!);
   x += t("ImporteTotal", r.importe_total!);

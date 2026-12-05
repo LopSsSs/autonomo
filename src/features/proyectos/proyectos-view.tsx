@@ -1,4 +1,5 @@
 "use client";
+import { SoloEscritura } from "@/components/solo-escritura";
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { FolderKanban, Pencil, Plus } from "lucide-react";
@@ -75,7 +76,7 @@ export function ProyectosView() {
       <PageHeader
         title="Proyectos"
         subtitle="Tareas, control horario y facturación de horas"
-        actions={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditando("nuevo")}>Nuevo proyecto</Button>}
+        actions={<SoloEscritura><Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEditando("nuevo")}>Nuevo proyecto</Button></SoloEscritura>}
       />
       <ErrorBox message={error} />
 

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { claveLimite, dentroDelLimite, ipCliente } from "@/lib/seguridad/limite";
 
 export const dynamic = "force-dynamic";
 
@@ -27,14 +28,15 @@ const MENSAJES: Record<string, string> = {
   firma_obligatoria: "Dibuja tu firma para aceptar el presupuesto.",
 };
 
-function ipCliente(req: NextRequest): string | null {
-  const reenviada = req.headers.get("x-forwarded-for");
-  if (reenviada) return reenviada.split(",")[0].trim().slice(0, 64) || null;
-  return req.headers.get("x-real-ip")?.trim().slice(0, 64) || null;
-}
-
 /** Respuesta pública de un presupuesto (aceptar/rechazar). Sin sesión: usa la clave anónima y la rpc `responder_presupuesto`. */
 export async function POST(req: NextRequest) {
+  // Límite: 10 respuestas por minuto y por IP (frena la prueba masiva de enlaces). Compartido entre instancias.
+  const sbLimite = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  if (!(await dentroDelLimite((fn, args) => sbLimite.rpc(fn, args), claveLimite("/api/public/firmar", ipCliente(req.headers)), 10, 60))) {
+    return NextResponse.json({ ok: false, error: "Demasiados intentos seguidos. Espera un minuto." }, { status: 429, headers: { "Retry-After": "60" } });
+  }
   let json: unknown;
   try {
     json = await req.json();
@@ -59,7 +61,7 @@ export async function POST(req: NextRequest) {
     p_nombre: nombre,
     p_nif: nif,
     p_firma: aceptar ? firma : null,
-    p_ip: ipCliente(req),
+    p_ip: ipCliente(req.headers),
     p_ua: req.headers.get("user-agent")?.slice(0, 300) ?? null,
   });
   if (error) {

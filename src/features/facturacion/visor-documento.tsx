@@ -1,4 +1,6 @@
 "use client";
+import { Recurrencia } from "@/features/recurrencias/recurrencia";
+import { SoloEscritura } from "@/components/solo-escritura";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -155,8 +157,26 @@ export function VisorDocumento({ id }: { id: string }) {
       const url = await subirPdfYFirmar(sb, empresa.id, doc.id, blob);
       const { asunto, cuerpo } = mensajeCompartir(doc, empresa, cliente, url);
       if (canal === "email") {
-        if (!cliente?.email) toast.error("El cliente no tiene email: añádelo en su ficha o escríbelo en tu programa de correo");
-        window.location.href = enlaceMailto(cliente?.email, asunto, cuerpo);
+        if (!cliente?.email) {
+          toast.error("El cliente no tiene email: añádelo en su ficha o escríbelo en tu programa de correo");
+          window.location.href = enlaceMailto(null, asunto, cuerpo);
+          return;
+        }
+        // 1) Envío directo desde la app (Resend/SMTP). 2) Sin proveedor (501) o si falla: el programa de correo.
+        const r = await fetch("/api/compartir/email", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ documento_id: doc.id, para: cliente.email, enlace: url }),
+        }).catch(() => null);
+        if (r?.ok) {
+          toast.ok(`Enviado a ${cliente.email}`);
+          return;
+        }
+        if (r && r.status !== 501) {
+          const j = (await r.json().catch(() => ({}))) as { error?: string };
+          toast.error(j.error ?? "No se pudo enviar desde la app: se abre tu programa de correo");
+        }
+        window.location.href = enlaceMailto(cliente.email, asunto, cuerpo);
       } else {
         if (!cliente?.telefono) toast.error("El cliente no tiene teléfono: elige el contacto en WhatsApp");
         abrirExterno(enlaceWhatsApp(cliente?.telefono, `${asunto}\n\n${cuerpo}`));
@@ -213,6 +233,7 @@ export function VisorDocumento({ id }: { id: string }) {
         <Button icon={<Download className="h-4 w-4" />} loading={accion === "pdf"} disabled={accion !== null} onClick={descargar}>Descargar PDF</Button>
         <Button icon={<Mail className="h-4 w-4" />} loading={accion === "email"} disabled={accion !== null} onClick={() => compartir("email")}>Enviar por email</Button>
         <Button icon={<MessageCircle className="h-4 w-4" />} loading={accion === "whatsapp"} disabled={accion !== null} onClick={() => compartir("whatsapp")}>WhatsApp</Button>
+        <SoloEscritura>
         {puedeCobrar && <Button variant="primary" icon={<Banknote className="h-4 w-4" />} onClick={() => setCobroAbierto(true)}>Registrar cobro</Button>}
         {conversionesPosibles(doc.tipo).map((a) => (
           <Button
@@ -231,7 +252,9 @@ export function VisorDocumento({ id }: { id: string }) {
         {doc.tipo !== "rectificativa" && (
           <Link href={`/facturacion/nuevo?tipo=${doc.tipo}&desde=${doc.id}`} className="glass-btn"><Copy className="h-4 w-4" />Duplicar</Link>
         )}
+        </SoloEscritura>
       </Card>
+      {doc.tipo === "factura" && <Recurrencia tipo="factura" id={doc.id} fechaBase={doc.fecha_emision} enTarjeta />}
       <div className="mb-4"><ErrorBox message={errorAccion} /></div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">

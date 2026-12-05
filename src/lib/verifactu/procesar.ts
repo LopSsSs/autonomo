@@ -12,7 +12,7 @@
 import { descifrarMaterial, ErrorCertificado } from "./cert";
 import { estadoInterno, leerRespuesta } from "./respuesta";
 import { ENDPOINTS, ErrorTransporte, transporteHttps, type Entorno, type Transporte } from "./soap";
-import { sistemaInformatico } from "./sistema";
+import { problemasProductor, sistemaInformatico } from "./sistema";
 import { ErrorValidacionXml, sobreSoap, xmlRegFactu, xmlRegistro, type ElementoLote } from "./xml";
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
@@ -71,6 +71,8 @@ export async function procesarLote(lote: Lote, o: OpcionesCola): Promise<Resumen
   let xmls: { registro_id: string; xml: string }[] = [];
   try {
     if (!lote.certificado?.cifrado) throw new ErrorCertificado("No hay certificado electrónico configurado");
+    const fallosProductor = problemasProductor(lote.entorno, o.env);
+    if (fallosProductor.length) throw new Error(`Configuración del productor incompleta: ${fallosProductor.join("; ")}`);
     const sis = sistemaInformatico(lote.empresa.numero_instalacion, o.env);
     xmls = lote.registros.map((el) => ({ registro_id: el.registro.id, xml: el.registro.xml ?? xmlRegistro(el, sis) }));
     peticion = sobreSoap(xmlRegFactu({ nif: lote.empresa.nif, nombre: lote.empresa.nombre }, xmls.map((x) => x.xml)));

@@ -10,10 +10,14 @@ import dynamic from "next/dynamic";
 // La pestaña VERI*FACTU (la más pesada) solo se descarga al abrirla.
 const AjustesVerifactu = dynamic(() => import("./verifactu-ajustes").then((m) => m.AjustesVerifactu), { ssr: false });
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-type Fila = Record<string, any>;
+/** Fila de Supabase vista por los formularios: textos y números (los booleanos se leen con !!). */
+type Campo = string | number | boolean | null | undefined;
+/** Valor de un campo para un <Input>/<Select>: vacío si no hay dato. */
+const v = (x: Campo): string | number => (x == null || typeof x === "boolean" ? "" : x);
+const t = (x: Campo): string => (x == null ? "" : String(x));
+type Fila = Record<string, Campo>;
 type Tab = "empresa" | "perfil" | "epigrafes" | "catalogo" | "series" | "cuotas" | "verifactu" | "auditoria";
-const num = (v: any) => (v === "" || v == null ? null : Number(v));
+const num = (v: unknown) => (v === "" || v == null ? null : Number(v));
 
 function Guardar({ cargando, error }: { cargando: boolean; error: string | null }) {
   return (<><ErrorBox message={error} /><div className="flex justify-end"><Button type="submit" variant="primary" loading={cargando}>Guardar cambios</Button></div></>);
@@ -44,7 +48,7 @@ export function AjustesView() {
 
 function useForm(inicial: Fila) {
   const [f, setF] = React.useState<Fila>(inicial);
-  const set = (k: string) => (e: React.ChangeEvent<any>) => setF((s) => ({ ...s, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.type === "checkbox" && e.target instanceof HTMLInputElement ? e.target.checked : e.target.value }));
   return { f, setF, set };
 }
 
@@ -83,17 +87,17 @@ function EmpresaTab() {
   return (
     <form onSubmit={guardar} className="space-y-4">
       <Card className="grid gap-3 sm:grid-cols-2">
-        <Field label="Razón social"><Input required value={f.razon_social ?? ""} onChange={set("razon_social")} /></Field>
-        <Field label="NIF / CIF"><Input required value={f.nif ?? ""} onChange={set("nif")} /></Field>
-        <Field label="Nombre comercial"><Input value={f.nombre_comercial ?? ""} onChange={set("nombre_comercial")} /></Field>
-        <Field label="Tipo"><Select value={f.regimen} onChange={set("regimen")}><option value="autonomo">Autónomo</option><option value="sociedad">Sociedad</option></Select></Field>
-        <Field label="Dirección" className="sm:col-span-2"><Input value={f.direccion ?? ""} onChange={set("direccion")} /></Field>
-        <Field label="C. postal"><Input value={f.cp ?? ""} onChange={set("cp")} /></Field>
-        <Field label="Ciudad"><Input value={f.ciudad ?? ""} onChange={set("ciudad")} /></Field>
-        <Field label="Provincia"><Input value={f.provincia ?? ""} onChange={set("provincia")} /></Field>
-        <Field label="Teléfono"><Input value={f.telefono ?? ""} onChange={set("telefono")} /></Field>
-        <Field label="Correo"><Input type="email" value={f.email ?? ""} onChange={set("email")} /></Field>
-        <Field label="IBAN de cobro"><Input value={f.iban ?? ""} onChange={set("iban")} /></Field>
+        <Field label="Razón social"><Input required value={v(f.razon_social)} onChange={set("razon_social")} /></Field>
+        <Field label="NIF / CIF"><Input required value={v(f.nif)} onChange={set("nif")} /></Field>
+        <Field label="Nombre comercial"><Input value={v(f.nombre_comercial)} onChange={set("nombre_comercial")} /></Field>
+        <Field label="Tipo"><Select value={v(f.regimen)} onChange={set("regimen")}><option value="autonomo">Autónomo</option><option value="sociedad">Sociedad</option></Select></Field>
+        <Field label="Dirección" className="sm:col-span-2"><Input value={v(f.direccion)} onChange={set("direccion")} /></Field>
+        <Field label="C. postal"><Input value={v(f.cp)} onChange={set("cp")} /></Field>
+        <Field label="Ciudad"><Input value={v(f.ciudad)} onChange={set("ciudad")} /></Field>
+        <Field label="Provincia"><Input value={v(f.provincia)} onChange={set("provincia")} /></Field>
+        <Field label="Teléfono"><Input value={v(f.telefono)} onChange={set("telefono")} /></Field>
+        <Field label="Correo"><Input type="email" value={v(f.email)} onChange={set("email")} /></Field>
+        <Field label="IBAN de cobro"><Input value={v(f.iban)} onChange={set("iban")} /></Field>
         <Field label="Retención por defecto en tus facturas"><Select value={String(f.irpf_defecto)} onChange={set("irpf_defecto")}>{[0, 1, 2, 7, 15].map((n) => <option key={n} value={n}>{n} %</option>)}</Select></Field>
         <label className="flex items-center gap-2 px-1 text-sm sm:col-span-2"><input type="checkbox" checked={!!f.recargo_equivalencia} onChange={set("recargo_equivalencia")} /> Mi actividad está en recargo de equivalencia</label>
       </Card>
@@ -129,14 +133,14 @@ function PerfilTab() {
     <form onSubmit={guardar} className="space-y-4">
       <Card className="grid gap-3 sm:grid-cols-2">
         <p className="text-sm text-muted-foreground sm:col-span-2">Estos datos (modelos 036/037) alimentan los cálculos de retenciones, el modelo 130 y la regla del 70 %.</p>
-        <Field label="Domicilio fiscal" className="sm:col-span-2"><Input value={f.domicilio_fiscal ?? ""} onChange={set("domicilio_fiscal")} /></Field>
-        <Field label="Alta censal (036/037)"><Input type="date" value={f.fecha_alta_censal ?? ""} onChange={set("fecha_alta_censal")} /></Field>
-        <Field label="Alta en la actividad" hint="El 7 % de retención aplica el año del alta y los dos siguientes."><Input type="date" value={f.fecha_alta_actividad ?? ""} onChange={set("fecha_alta_actividad")} /></Field>
-        <Field label="Cotización a la Seguridad Social"><Select value={f.regimen_ss} onChange={set("regimen_ss")}><option value="reta">RETA</option><option value="pluriactividad">Pluriactividad</option><option value="tarifa_plana">Tarifa plana</option></Select></Field>
-        <Field label="Cuota mensual (€)" hint="Se deduce en el IRPF (modelo 130)."><Input type="number" step="0.01" min="0" value={f.cuota_mensual_reta} onChange={set("cuota_mensual_reta")} /></Field>
-        <Field label="Base de cotización (€)"><Input type="number" step="0.01" min="0" value={f.base_cotizacion ?? ""} onChange={set("base_cotizacion")} /></Field>
-        <Field label="Estimación de IRPF"><Select value={f.estimacion_irpf} onChange={set("estimacion_irpf")}><option value="directa_simplificada">Directa simplificada</option><option value="directa_normal">Directa normal</option></Select></Field>
-        <Field label="Régimen de IVA"><Select value={f.regimen_iva} onChange={set("regimen_iva")}><option value="general">General</option><option value="recargo_equivalencia">Recargo de equivalencia</option><option value="simplificado">Simplificado</option><option value="exento">Exento</option></Select></Field>
+        <Field label="Domicilio fiscal" className="sm:col-span-2"><Input value={v(f.domicilio_fiscal)} onChange={set("domicilio_fiscal")} /></Field>
+        <Field label="Alta censal (036/037)"><Input type="date" value={v(f.fecha_alta_censal)} onChange={set("fecha_alta_censal")} /></Field>
+        <Field label="Alta en la actividad" hint="El 7 % de retención aplica el año del alta y los dos siguientes."><Input type="date" value={v(f.fecha_alta_actividad)} onChange={set("fecha_alta_actividad")} /></Field>
+        <Field label="Cotización a la Seguridad Social"><Select value={v(f.regimen_ss)} onChange={set("regimen_ss")}><option value="reta">RETA</option><option value="pluriactividad">Pluriactividad</option><option value="tarifa_plana">Tarifa plana</option></Select></Field>
+        <Field label="Cuota mensual (€)" hint="Se deduce en el IRPF (modelo 130)."><Input type="number" step="0.01" min="0" value={v(f.cuota_mensual_reta)} onChange={set("cuota_mensual_reta")} /></Field>
+        <Field label="Base de cotización (€)"><Input type="number" step="0.01" min="0" value={v(f.base_cotizacion)} onChange={set("base_cotizacion")} /></Field>
+        <Field label="Estimación de IRPF"><Select value={v(f.estimacion_irpf)} onChange={set("estimacion_irpf")}><option value="directa_simplificada">Directa simplificada</option><option value="directa_normal">Directa normal</option></Select></Field>
+        <Field label="Régimen de IVA"><Select value={v(f.regimen_iva)} onChange={set("regimen_iva")}><option value="general">General</option><option value="recargo_equivalencia">Recargo de equivalencia</option><option value="simplificado">Simplificado</option><option value="exento">Exento</option></Select></Field>
         <label className="flex items-center gap-2 px-1 text-sm"><input type="checkbox" checked={!!f.gastos_dificil_justificacion} onChange={set("gastos_dificil_justificacion")} /> Aplicar 5 % de gastos de difícil justificación (máx. 2.000 €)</label>
       </Card>
       <Guardar cargando={cargando} error={error} />
@@ -162,18 +166,18 @@ function EpigrafesTab() {
     <Card>
       <div className="mb-3 flex items-center justify-between"><div><h2 className="font-semibold">Epígrafes del IAE</h2><p className="text-sm text-muted-foreground">Vincula servicios, facturas y gastos a su actividad. La retención sugerida depende del tipo.</p></div><Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setM({ tipo: "profesional", retencion_pct: 15, codigo: "", descripcion: "" })}>Añadir</Button></div>
       {lista.length === 0 ? <EmptyState title="Sin epígrafes" text="Añade al menos tu epígrafe principal." /> : lista.map((x) => (
-        <div key={x.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 py-3 first:border-0">
+        <div key={t(x.id)} className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 py-3 first:border-0">
           <button className="text-left" onClick={() => setM({ ...x })}><div className="font-medium">{x.codigo} · {x.descripcion}</div><div className="text-xs text-muted-foreground">{x.tipo} · retención {x.retencion_pct} %</div></button>
-          <div className="flex items-center gap-2">{!x.activo && <Badge>Inactivo</Badge>}<button aria-label="Eliminar epígrafe" className="glass-icon-btn !h-9 !w-9" onClick={() => borrar(x.id)}><Trash2 className="h-4 w-4" /></button></div>
+          <div className="flex items-center gap-2">{!x.activo && <Badge>Inactivo</Badge>}<button aria-label="Eliminar epígrafe" className="glass-icon-btn !h-9 !w-9" onClick={() => borrar(t(x.id))}><Trash2 className="h-4 w-4" /></button></div>
         </div>
       ))}
       <Modal open={!!m} onClose={() => setM(null)} title={m?.id ? "Editar epígrafe" : "Nuevo epígrafe"} size="sm">
         {m && <form onSubmit={guardar} className="space-y-3">
-          <Field label="Código IAE"><Input required value={m.codigo} onChange={(e) => setM({ ...m, codigo: e.target.value })} /></Field>
-          <Field label="Descripción"><Input required value={m.descripcion} onChange={(e) => setM({ ...m, descripcion: e.target.value })} /></Field>
-          <Field label="Tipo de actividad"><Select value={m.tipo} onChange={(e) => setM({ ...m, tipo: e.target.value })}><option value="profesional">Profesional</option><option value="empresarial">Empresarial</option><option value="agricola">Agrícola</option><option value="ganadera">Ganadera</option></Select></Field>
+          <Field label="Código IAE"><Input required value={v(m.codigo)} onChange={(e) => setM({ ...m, codigo: e.target.value })} /></Field>
+          <Field label="Descripción"><Input required value={v(m.descripcion)} onChange={(e) => setM({ ...m, descripcion: e.target.value })} /></Field>
+          <Field label="Tipo de actividad"><Select value={v(m.tipo)} onChange={(e) => setM({ ...m, tipo: e.target.value })}><option value="profesional">Profesional</option><option value="empresarial">Empresarial</option><option value="agricola">Agrícola</option><option value="ganadera">Ganadera</option></Select></Field>
           {m.tipo !== "empresarial" && <Field label="Retención por defecto" hint="15 % general · 7 % nuevos autónomos · 1/2 % agrícola"><Select value={String(m.retencion_pct)} onChange={(e) => setM({ ...m, retencion_pct: e.target.value })}>{[15, 7, 2, 1].map((n) => <option key={n} value={n}>{n} %</option>)}</Select></Field>}
-          <Field label="Fecha de alta"><Input type="date" value={m.fecha_alta ?? ""} onChange={(e) => setM({ ...m, fecha_alta: e.target.value })} /></Field>
+          <Field label="Fecha de alta"><Input type="date" value={v(m.fecha_alta)} onChange={(e) => setM({ ...m, fecha_alta: e.target.value })} /></Field>
           <ErrorBox message={error} /><div className="flex justify-end gap-2"><Button onClick={() => setM(null)}>Cancelar</Button><Button type="submit" variant="primary">Guardar</Button></div>
         </form>}
       </Modal>
@@ -201,19 +205,19 @@ function CatalogoTab() {
     <Card>
       <div className="mb-3 flex items-center justify-between"><div><h2 className="font-semibold">Catálogo de servicios</h2><p className="text-sm text-muted-foreground">Conceptos habituales con precio, IVA y epígrafe predefinidos.</p></div><Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setM({ iva_pct: 21, precio: 0, descripcion: "" })}>Añadir</Button></div>
       {lista.length === 0 ? <EmptyState title="Catálogo vacío" /> : lista.map((x) => (
-        <div key={x.id} className="flex items-center justify-between gap-2 border-t border-white/10 py-3 first:border-0">
+        <div key={t(x.id)} className="flex items-center justify-between gap-2 border-t border-white/10 py-3 first:border-0">
           <button className="text-left" onClick={() => setM({ ...x })}><div className="font-medium">{x.descripcion}</div><div className="text-xs text-muted-foreground">{x.referencia ?? "—"} · IVA {x.exento ? "exento" : x.iva_pct + " %"}</div></button>
-          <div className="flex items-center gap-3"><span className="num font-semibold">{eur(x.precio)}</span><button aria-label="Eliminar servicio" className="glass-icon-btn !h-9 !w-9" onClick={() => borrar(x.id)}><Trash2 className="h-4 w-4" /></button></div>
+          <div className="flex items-center gap-3"><span className="num font-semibold">{eur(Number(x.precio ?? 0))}</span><button aria-label="Eliminar servicio" className="glass-icon-btn !h-9 !w-9" onClick={() => borrar(t(x.id))}><Trash2 className="h-4 w-4" /></button></div>
         </div>
       ))}
       <Modal open={!!m} onClose={() => setM(null)} title={m?.id ? "Editar servicio" : "Nuevo servicio"} size="sm">
         {m && <form onSubmit={guardar} className="space-y-3">
-          <Field label="Descripción"><Input required value={m.descripcion} onChange={(e) => setM({ ...m, descripcion: e.target.value })} /></Field>
+          <Field label="Descripción"><Input required value={v(m.descripcion)} onChange={(e) => setM({ ...m, descripcion: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Referencia"><Input value={m.referencia ?? ""} onChange={(e) => setM({ ...m, referencia: e.target.value })} /></Field>
-            <Field label="Precio base (€)"><Input type="number" step="0.01" min="0" value={m.precio} onChange={(e) => setM({ ...m, precio: e.target.value })} /></Field>
+            <Field label="Referencia"><Input value={v(m.referencia)} onChange={(e) => setM({ ...m, referencia: e.target.value })} /></Field>
+            <Field label="Precio base (€)"><Input type="number" step="0.01" min="0" value={v(m.precio)} onChange={(e) => setM({ ...m, precio: e.target.value })} /></Field>
             <Field label="IVA"><Select value={String(m.iva_pct)} onChange={(e) => setM({ ...m, iva_pct: e.target.value })}>{[21, 10, 4, 0].map((n) => <option key={n} value={n}>{n} %</option>)}</Select></Field>
-            <Field label="Epígrafe IAE"><Select value={m.epigrafe_id ?? ""} onChange={(e) => setM({ ...m, epigrafe_id: e.target.value })}><option value="">Sin epígrafe</option>{eps.map((x) => <option key={x.id} value={x.id}>{x.codigo}</option>)}</Select></Field>
+            <Field label="Epígrafe IAE"><Select value={v(m.epigrafe_id)} onChange={(e) => setM({ ...m, epigrafe_id: e.target.value })}><option value="">Sin epígrafe</option>{eps.map((x) => <option key={t(x.id)} value={v(x.id)}>{x.codigo}</option>)}</Select></Field>
           </div>
           <label className="flex items-center gap-2 px-1 text-sm"><input type="checkbox" checked={!!m.exento} onChange={(e) => setM({ ...m, exento: e.target.checked })} /> Operación exenta de IVA</label>
           <ErrorBox message={error} /><div className="flex justify-end gap-2"><Button onClick={() => setM(null)}>Cancelar</Button><Button type="submit" variant="primary">Guardar</Button></div>
@@ -251,7 +255,7 @@ function SeriesTab() {
       <Card>
         <h2 className="mb-3 font-semibold">Series existentes</h2>
         {series.length === 0 ? <p className="text-sm text-muted-foreground">Aún no has emitido documentos.</p> : series.map((s) => (
-          <div key={s.id} className="flex items-center justify-between border-t border-white/10 py-2 text-sm first:border-0"><span>{s.tipo} · {s.anio}</span><span className="num">{s.prefijo}{s.anio}-{String(s.ultimo_numero).padStart(4, "0")} <span className="text-muted-foreground">(último)</span></span></div>
+          <div key={t(s.id)} className="flex items-center justify-between border-t border-white/10 py-2 text-sm first:border-0"><span>{s.tipo} · {s.anio}</span><span className="num">{s.prefijo}{s.anio}-{String(s.ultimo_numero).padStart(4, "0")} <span className="text-muted-foreground">(último)</span></span></div>
         ))}
       </Card>
     </div>
@@ -282,7 +286,7 @@ function CuotasTab() {
     <Card>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Cuotas de autónomos {anio}</h2><p className="text-sm text-muted-foreground">Gasto deducible en IRPF: se resta del rendimiento neto en el modelo 130. Total {eur(total)}</p></div><Button variant="primary" onClick={generar}>Generar meses que faltan</Button></div>
       {lista.length === 0 ? <EmptyState title="Sin cuotas registradas" /> : lista.map((x) => (
-        <div key={x.id} className="flex items-center justify-between border-t border-white/10 py-2 text-sm first:border-0"><span>{fechaES(x.periodo).slice(3)}</span><span className="num">{eur(x.importe)}</span><button onClick={() => pagada(x)}><Badge tone={x.pagada ? "ok" : "warn"}>{x.pagada ? "Pagada" : "Pendiente"}</Badge></button></div>
+        <div key={t(x.id)} className="flex items-center justify-between border-t border-white/10 py-2 text-sm first:border-0"><span>{fechaES(t(x.periodo)).slice(3)}</span><span className="num">{eur(Number(x.importe ?? 0))}</span><button onClick={() => pagada(x)}><Badge tone={x.pagada ? "ok" : "warn"}>{x.pagada ? "Pagada" : "Pendiente"}</Badge></button></div>
       ))}
     </Card>
   );
@@ -323,7 +327,7 @@ function AuditoriaTab() {
         <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Últimos eventos</h2>
           <Select className="!w-auto" value={ent} onChange={(e) => setEnt(e.target.value)}><option value="todas">Todas</option><option value="documentos">Documentos</option><option value="documento_lineas">Líneas</option><option value="terceros">Contactos</option><option value="pagos">Cobros</option><option value="gastos">Gastos</option></Select></div>
         <div className="overflow-x-auto"><table className="glass-table"><thead><tr><th>#</th><th>Fecha</th><th>Entidad</th><th>Acción</th><th>Huella</th></tr></thead>
-          <tbody>{filas.map((f) => <tr key={f.id}><td>{f.id}</td><td>{String(f.created_at).slice(0, 19).replace("T", " ")}</td><td>{f.entidad}</td><td><Badge tone={f.accion === "DELETE" ? "bad" : f.accion === "INSERT" ? "ok" : "info"}>{f.accion}</Badge></td><td className="font-mono text-xs">{String(f.hash).slice(0, 12)}…</td></tr>)}</tbody></table></div>
+          <tbody>{filas.map((f) => <tr key={t(f.id)}><td>{f.id}</td><td>{String(f.created_at).slice(0, 19).replace("T", " ")}</td><td>{f.entidad}</td><td><Badge tone={f.accion === "DELETE" ? "bad" : f.accion === "INSERT" ? "ok" : "info"}>{f.accion}</Badge></td><td className="font-mono text-xs">{String(f.hash).slice(0, 12)}…</td></tr>)}</tbody></table></div>
       </Card>
     </div>
   );

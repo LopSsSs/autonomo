@@ -2,7 +2,6 @@
 import * as React from "react";
 import { createClient } from "@/lib/supabase/client";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 export type Empresa = {
   id: string; nif: string; razon_social: string; nombre_comercial: string | null;
   direccion: string | null; cp: string | null; ciudad: string | null; provincia: string | null;
@@ -16,7 +15,13 @@ export type PerfilFiscal = {
   estimacion_irpf: "directa_simplificada" | "directa_normal"; regimen_iva: "general" | "recargo_equivalencia" | "simplificado" | "exento";
   gastos_dificil_justificacion: boolean;
 } | null;
-export type Contexto = { userId: string; email: string; rol: "owner" | "admin" | "member"; empresa: Empresa; perfil: PerfilFiscal };
+/** Rol en la empresa. «asesor» solo lee y exporta (migraciones 0011, 0012 y 0014: lo impone la BD con RLS). */
+export type Rol = "owner" | "admin" | "member" | "asesor";
+export const ROLES: readonly Rol[] = ["owner", "admin", "member", "asesor"];
+export const esRol = (v: unknown): v is Rol => typeof v === "string" && (ROLES as readonly string[]).includes(v);
+/** La interfaz oculta las acciones de escritura al asesor (la BD las rechazaría igualmente). */
+export const puedeEscribir = (rol: Rol): boolean => rol !== "asesor";
+export type Contexto = { userId: string; email: string; rol: Rol; empresa: Empresa; perfil: PerfilFiscal };
 
 const Ctx = React.createContext<(Contexto & { recargar: () => Promise<void> }) | null>(null);
 
@@ -29,7 +34,7 @@ export function EmpresaProvider({ inicial, children }: { inicial: Contexto; chil
       sb.from("empresas").select("*").eq("id", ctx.empresa.id).single(),
       sb.from("perfil_fiscal").select("*").eq("empresa_id", ctx.empresa.id).maybeSingle(),
     ]);
-    if (e) setCtx((c) => ({ ...c, empresa: e as any, perfil: (p as any) ?? null }));
+    if (e) setCtx((c) => ({ ...c, empresa: e as Empresa, perfil: (p as PerfilFiscal) ?? null }));
   }, [ctx.empresa.id]);
   const valor = React.useMemo(() => ({ ...ctx, recargar }), [ctx, recargar]);
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;

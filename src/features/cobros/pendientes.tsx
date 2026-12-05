@@ -8,6 +8,8 @@ import { eur, fechaES } from "@/lib/utils";
 import { errMsg, traerTodo } from "@/features/panel/comun";
 import { ModalPago, type DocumentoACobrar } from "./modal-pago";
 import { enlacesRecordatorio } from "./recordatorio";
+import { useDebounce, useVista } from "@/lib/use-vista";
+/** Lista vacía estable (una nueva en cada render invalidaría los useMemo). */const VACIO: never[] = [];
 
 type Cobro = {
   id: string;
@@ -24,6 +26,7 @@ type Cobro = {
   dias_vencida: number | null;
 };
 type Contacto = { id: string; nombre: string; email: string | null; telefono: string | null };
+const SIN_CONTACTOS: Record<string, Contacto> = {};
 type Filtro = "todas" | "vencidas" | "vigentes";
 
 /** Facturas pendientes de cobro (v_cobros_pendientes) con recordatorio en un clic y registro de cobros. */
@@ -31,44 +34,48 @@ export function Pendientes({ version, onCambio }: { version: number; onCambio: (
   const sb = useSupabase();
   const toast = useToast();
   const { empresa } = useEmpresa();
-  const [cobros, setCobros] = React.useState<Cobro[] | null>(null);
-  const [contactos, setContactos] = React.useState<Record<string, Contacto>>({});
-  const [error, setError] = React.useState<string | null>(null);
   const [filtro, setFiltro] = React.useState<Filtro>("todas");
   const [q, setQ] = React.useState("");
+  const qLenta = useDebounce(q, 200);
   const [cobrando, setCobrando] = React.useState<DocumentoACobrar | null>(null);
   const [marcando, setMarcando] = React.useState(false);
-  const [recarga, setRecarga] = React.useState(0);
 
+  // Caché SWR por usuario + empresa; cobrar, marcar vencidas o editar facturas la caducan solas.
+  const vista = useVista<{ cobros: Cobro[]; contactos: Record<string, Contacto> }>("cobros", null, async () => {
+    try {
+      const [filas, terceros] = await Promise.all([
+        traerTodo<Cobro>((d, h) =>
+          sb.from("v_cobros_pendientes")
+            .select("id,numero_completo,tercero_id,receptor_nombre,fecha_emision,fecha_vencimiento,total,cobrado,pendiente,estado,vencida,dias_vencida")
+            .eq("empresa_id", empresa.id).order("fecha_vencimiento", { ascending: true, nullsFirst: false }).order("id").range(d, h),
+        ),
+        traerTodo<Contacto>((d, h) => sb.from("terceros").select("id,nombre,email,telefono").eq("empresa_id", empresa.id).order("id").range(d, h)),
+      ]);
+      return {
+        cobros: filas.map((c) => ({ ...c, total: Number(c.total), cobrado: Number(c.cobrado), pendiente: Number(c.pendiente), dias_vencida: Number(c.dias_vencida ?? 0) })),
+        contactos: Object.fromEntries(terceros.map((t) => [t.id, t])),
+      };
+    } catch (e) {
+      throw new Error(errMsg(e));
+    }
+  });
+  const cobros = vista.datos?.cobros ?? (vista.error ? VACIO : null);
+  const contactos = vista.datos?.contactos ?? SIN_CONTACTOS;
+  const error = vista.error;
+  const { recargar } = vista;
+  // El padre sube `version` tras conciliar o importar movimientos: forzar revalidación.
+  const primera = React.useRef(true);
   React.useEffect(() => {
-    let vivo = true;
-    (async () => {
-      try {
-        const [filas, terceros] = await Promise.all([
-          traerTodo<Cobro>((d, h) =>
-            sb.from("v_cobros_pendientes")
-              .select("id,numero_completo,tercero_id,receptor_nombre,fecha_emision,fecha_vencimiento,total,cobrado,pendiente,estado,vencida,dias_vencida")
-              .eq("empresa_id", empresa.id).order("fecha_vencimiento", { ascending: true, nullsFirst: false }).order("id").range(d, h),
-          ),
-          traerTodo<Contacto>((d, h) => sb.from("terceros").select("id,nombre,email,telefono").eq("empresa_id", empresa.id).order("id").range(d, h)),
-        ]);
-        if (!vivo) return;
-        setCobros(filas.map((c) => ({ ...c, total: Number(c.total), cobrado: Number(c.cobrado), pendiente: Number(c.pendiente), dias_vencida: Number(c.dias_vencida ?? 0) })));
-        setContactos(Object.fromEntries(terceros.map((t) => [t.id, t])));
-        setError(null);
-      } catch (e) {
-        if (vivo) setError(errMsg(e));
-      }
-    })();
-    return () => { vivo = false; };
-  }, [sb, empresa.id, version, recarga]);
+    if (primera.current) { primera.current = false; return; }
+    void recargar();
+  }, [version, recargar]);
 
   const visibles = React.useMemo(() => {
-    const txt = q.trim().toLowerCase();
+    const txt = qLenta.trim().toLowerCase();
     return (cobros ?? [])
       .filter((c) => (filtro === "vencidas" ? c.vencida === true : filtro === "vigentes" ? c.vencida !== true : true))
       .filter((c) => !txt || `${c.numero_completo ?? ""} ${c.receptor_nombre ?? ""}`.toLowerCase().includes(txt));
-  }, [cobros, filtro, q]);
+  }, [cobros, filtro, qLenta]);
 
   const totalPend = (cobros ?? []).reduce((s, c) => s + c.pendiente, 0);
   const vencidas = (cobros ?? []).filter((c) => c.vencida === true);
@@ -80,7 +87,7 @@ export function Pendientes({ version, onCambio }: { version: number; onCambio: (
     setMarcando(false);
     if (e) return toast.error(errMsg(e));
     toast.ok(`${Number(data ?? 0)} factura${Number(data ?? 0) === 1 ? "" : "s"} marcada${Number(data ?? 0) === 1 ? "" : "s"} como vencida${Number(data ?? 0) === 1 ? "" : "s"}`);
-    setRecarga((n) => n + 1);
+    void recargar();
     onCambio();
   };
 
@@ -168,7 +175,7 @@ export function Pendientes({ version, onCambio }: { version: number; onCambio: (
         empresaId={empresa.id}
         doc={cobrando}
         onCerrar={() => setCobrando(null)}
-        onRegistrado={() => { setRecarga((n) => n + 1); onCambio(); }}
+        onRegistrado={() => { void recargar(); onCambio(); }}
       />
     </div>
   );

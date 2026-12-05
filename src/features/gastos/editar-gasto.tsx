@@ -1,4 +1,5 @@
 "use client";
+import { Recurrencia } from "@/features/recurrencias/recurrencia";
 import * as React from "react";
 import { ErrorBox, Modal, Spinner } from "@/components/glass";
 import { useSupabase } from "@/components/providers/empresa-provider";
@@ -58,6 +59,7 @@ export function EditarGasto({ gastoId, onClose, onCambio }: { gastoId: string; o
         onClose={onClose}
         onGuardado={onCambio}
         onEliminado={onCambio}
+        extra={<div className="border-t border-white/10 pt-3"><Recurrencia tipo="gasto" id={gastoId} fechaBase={datos.borrador.fecha || null} /></div>}
       />
       <VisorPdf path={verPdf} onClose={() => setVerPdf(null)} />
     </>

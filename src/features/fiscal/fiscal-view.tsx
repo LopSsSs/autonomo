@@ -7,6 +7,7 @@ import { proximosPlazos, type ModeloId, type Trimestre } from "@/lib/fiscal";
 import { numForm } from "@/features/panel/comun";
 import { calcularFiscal, type DatosFiscales, type PerfilCalculo } from "./calculos";
 import { cargarDatosFiscales, mensajeError } from "./datos";
+import { useVista } from "@/lib/use-vista";
 import { TabResumen, type IdPestana } from "./tab-resumen";
 import dynamic from "next/dynamic";
 import type { Alcance } from "./tab-libros";
@@ -34,9 +35,6 @@ export default function FiscalView() {
   const [pestana, setPestana] = React.useState<IdPestana>("resumen");
   const [alcance, setAlcance] = React.useState<Alcance>("trimestre");
   const [pagosManual, setPagosManual] = React.useState("");
-  const [datos, setDatos] = React.useState<DatosFiscales | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-
   React.useEffect(() => {
     const d = new Date();
     setHoy(d);
@@ -44,16 +42,17 @@ export default function FiscalView() {
     setTrimestre((Math.floor(d.getMonth() / 3) + 1) as Trimestre);
   }, []);
 
-  React.useEffect(() => {
-    if (anio === null) return;
-    let vivo = true;
-    setError(null);
-    setDatos(null);
-    cargarDatosFiscales(sb, empresa.id, anio)
-      .then((d) => vivo && setDatos(d))
-      .catch((e) => vivo && setError(mensajeError(e)));
-    return () => { vivo = false; };
-  }, [sb, empresa.id, anio]);
+  // Caché SWR por empresa + año: volver a /fiscal (o a un año ya visto) pinta al instante y revalida detrás.
+  const anioClave = anio ?? new Date().getFullYear();
+  const vista = useVista<DatosFiscales>("fiscal", { anio: anioClave }, async () => {
+    try {
+      return await cargarDatosFiscales(sb, empresa.id, anioClave);
+    } catch (e) {
+      throw new Error(mensajeError(e));
+    }
+  }, anio !== null);
+  const datos = vista.datos ?? null;
+  const error = vista.error;
 
   // Cambiar de periodo descarta el ajuste manual de pagos previos (era de otro trimestre).
   React.useEffect(() => setPagosManual(""), [anio, trimestre]);

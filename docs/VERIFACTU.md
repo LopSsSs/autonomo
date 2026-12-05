@@ -120,3 +120,26 @@ productor (ver §4). La conexión TLS con `prewww1.aeat.es` y `www1.agenciatribu
 - Leyenda «Factura verificable en la sede electrónica de la AEAT» y QR en el PDF: comprobar con el lector oficial.
 - Modo NO VERI*FACTU: exige además firma electrónica XAdES de los registros y registro de eventos; **no
   implementado** (por eso se recomienda el modo VERI*FACTU).
+
+## Ampliación 05-12 (sala autonomo-pro) — en LOCAL, sin desplegar
+- **F2 (simplificada) y R5 (rectificativa de simplificada):**
+  - Sin bloque `Destinatarios`, según `SuministroInformacion.xsd` (`ClaveTipoFacturaType`).
+  - Validado contra el XSD oficial en `tests/verifactu/xsd.test.ts`.
+  - Al emitir, el tipo lo decide `_emitir_core` (migración 0018): F2 si `es_simplificada`, y R5 si se rectifica una simplificada.
+  - Límite: bloqueo por encima de 3.000 €; la interfaz avisa por encima de 400 € IVA incluido (art. 4 RD 1619/2012).
+- **Rectificativa por sustitución (`TipoRectificativa` = S):**
+  - Envía `ImporteRectificacion` (`BaseRectificada` / `CuotaRectificada` / `CuotaRecargoRectificado`, `DesgloseRectificacionType`) con los importes de la factura original.
+  - Sin esos importes no se genera el XML.
+  - Por defecto sigue siendo I (diferencias).
+- **Productor del SIF:**
+  - En producción, `VERIFACTU_PRODUCTOR_NIF` tiene que superar el dígito de control y `VERIFACTU_PRODUCTOR_NOMBRE` es obligatorio. Si no, el lote no se remite (`problemasProductor`).
+  - El NIF nunca aparece en los mensajes.
+- **NO VERI*FACTU en producción:**
+  - Ajustes muestra un aviso: esa modalidad exige firmar cada registro con XAdES, y la app **aún no lo implementa**, así que no cumple todos los requisitos.
+- **Respuestas de la AEAT:**
+  - Una respuesta con `<!DOCTYPE`/`<!ENTITY` se rechaza.
+  - Las referencias numéricas fuera de rango ya no rompen el lector.
+- **Pendiente:**
+  - Probar F2/R5 y la sustitución en el entorno de PRUEBAS de la AEAT con un certificado real, tras aplicar la 0018.
+  - Firma XAdES para NO VERI*FACTU.
+  - Nada de esto acredita que el sistema esté homologado o certificado.

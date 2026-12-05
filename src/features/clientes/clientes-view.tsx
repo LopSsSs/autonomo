@@ -1,4 +1,5 @@
 "use client";
+import { SoloEscritura } from "@/components/solo-escritura";
 import * as React from "react";
 import Link from "next/link";
 import { Archive, Mail, Phone, Plus, Search, Users } from "lucide-react";
@@ -8,6 +9,10 @@ import { eur } from "@/lib/utils";
 import { errMsg, traerTodo } from "@/features/panel/comun";
 import { FormCliente } from "./form-cliente";
 import { TIPO_TERCERO_LABEL, type Cliente360, type Tercero } from "./tipos";
+import { useDebounce, useVista } from "@/lib/use-vista";
+/** Lista vacía estable (una nueva en cada render invalidaría los useMemo). */const VACIO: never[] = [];
+
+const SIN_RESUMEN: Record<string, Cliente360> = {};
 
 type FiltroTipo = "todos" | "cliente" | "proveedor";
 
@@ -15,41 +20,37 @@ type FiltroTipo = "todos" | "cliente" | "proveedor";
 export function ClientesView() {
   const sb = useSupabase();
   const { empresa } = useEmpresa();
-  const [terceros, setTerceros] = React.useState<Tercero[] | null>(null);
-  const [resumen, setResumen] = React.useState<Record<string, Cliente360>>({});
-  const [error, setError] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
+  const qLenta = useDebounce(q, 200);
   const [tipo, setTipo] = React.useState<FiltroTipo>("todos");
   const [archivados, setArchivados] = React.useState(false);
   const [nuevo, setNuevo] = React.useState(false);
-  const [version, setVersion] = React.useState(0);
 
-  React.useEffect(() => {
-    let vivo = true;
-    (async () => {
-      try {
-        const [ts, rs] = await Promise.all([
-          traerTodo<Tercero>((d, h) => sb.from("terceros").select("*").eq("empresa_id", empresa.id).order("nombre").order("id").range(d, h)),
-          traerTodo<Cliente360>((d, h) => sb.from("v_cliente_360").select("*").eq("empresa_id", empresa.id).order("tercero_id").range(d, h)),
-        ]);
-        if (!vivo) return;
-        setTerceros(ts);
-        setResumen(Object.fromEntries(rs.map((r) => [r.tercero_id, { ...r, facturado: Number(r.facturado), cobrado: Number(r.cobrado), pendiente: Number(r.pendiente), horas: Number(r.horas), horas_sin_facturar: Number(r.horas_sin_facturar) }])));
-        setError(null);
-      } catch (e) {
-        if (vivo) setError(errMsg(e));
-      }
-    })();
-    return () => { vivo = false; };
-  }, [sb, empresa.id, version]);
+  // Caché SWR por usuario + empresa; cualquier escritura (alta/edición de cliente, facturas, cobros) la caduca.
+  const vista = useVista<{ terceros: Tercero[]; resumen: Record<string, Cliente360> }>("clientes", null, async () => {
+    try {
+      const [ts, rs] = await Promise.all([
+        traerTodo<Tercero>((d, h) => sb.from("terceros").select("*").eq("empresa_id", empresa.id).order("nombre").order("id").range(d, h)),
+        traerTodo<Cliente360>((d, h) => sb.from("v_cliente_360").select("*").eq("empresa_id", empresa.id).order("tercero_id").range(d, h)),
+      ]);
+      const resumen = Object.fromEntries(rs.map((r) => [r.tercero_id, { ...r, facturado: Number(r.facturado), cobrado: Number(r.cobrado), pendiente: Number(r.pendiente), horas: Number(r.horas), horas_sin_facturar: Number(r.horas_sin_facturar) }]));
+      return { terceros: ts, resumen };
+    } catch (e) {
+      throw new Error(errMsg(e));
+    }
+  });
+  const terceros = vista.datos?.terceros ?? (vista.error ? VACIO : null);
+  const resumen = vista.datos?.resumen ?? SIN_RESUMEN;
+  const error = vista.error;
+  const recargar = vista.recargar;
 
   const visibles = React.useMemo(() => {
-    const txt = q.trim().toLowerCase();
+    const txt = qLenta.trim().toLowerCase();
     return (terceros ?? [])
       .filter((t) => (archivados ? true : t.activo))
       .filter((t) => (tipo === "todos" ? true : t.tipo === tipo || t.tipo === "ambos"))
       .filter((t) => !txt || `${t.nombre} ${t.nombre_comercial ?? ""} ${t.nif ?? ""} ${t.email ?? ""} ${t.telefono ?? ""} ${t.persona_contacto ?? ""}`.toLowerCase().includes(txt));
-  }, [terceros, q, tipo, archivados]);
+  }, [terceros, qLenta, tipo, archivados]);
 
   const clientes = (terceros ?? []).filter((t) => t.activo && (t.tipo === "cliente" || t.tipo === "ambos"));
   const facturado = clientes.reduce((s, t) => s + (resumen[t.id]?.facturado ?? 0), 0);
@@ -60,7 +61,7 @@ export function ClientesView() {
       <PageHeader
         title="Clientes"
         subtitle="Clientes y proveedores, con su facturación de un vistazo"
-        actions={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setNuevo(true)}>Nuevo contacto</Button>}
+        actions={<SoloEscritura><Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setNuevo(true)}>Nuevo contacto</Button></SoloEscritura>}
       />
       <ErrorBox message={error} />
 
@@ -131,7 +132,7 @@ export function ClientesView() {
         </>
       ) : null}
 
-      <FormCliente abierto={nuevo} onCerrar={() => setNuevo(false)} tercero={null} onGuardado={() => setVersion((v) => v + 1)} />
+      <FormCliente abierto={nuevo} onCerrar={() => setNuevo(false)} tercero={null} onGuardado={() => void recargar()} />
     </div>
   );
 }

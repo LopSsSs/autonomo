@@ -1,4 +1,5 @@
 "use client";
+import { SoloEscritura } from "@/components/solo-escritura";
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -6,6 +7,8 @@ import { Paperclip, Plus, Receipt, Search } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorBox, Field, Input, PageHeader, Panel, Select, Spinner, Stat, Tabs, type Tone } from "@/components/glass";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { mensajeError } from "@/lib/offline/queue";
+import { invalidarVistas } from "@/lib/cache-vistas";
+import { useDebounce, useVista } from "@/lib/use-vista";
 import {
   CATEGORIAS_GASTO, ETIQUETA_CATEGORIA, ETIQUETA_TIPO_DOC, TIPOS_DOCUMENTO,
   type BorradorGasto, type CategoriaGasto, type MetodoPago, type TipoDocumento, type TipoRetencion,
@@ -62,6 +65,9 @@ function insignias(f: FilaListado): { tono: Tone; texto: string }[] {
   return r;
 }
 
+/** Lista vacía estable (una nueva en cada render invalidaría los useMemo). */
+const VACIO: never[] = [];
+
 export default function GastosView() {
   const sb = useSupabase();
   const { empresa } = useEmpresa();
@@ -77,8 +83,6 @@ export default function GastosView() {
   const [tipoDoc, setTipoDoc] = React.useState<TipoDocumento | "todos">("todos");
   const [busqueda, setBusqueda] = React.useState("");
 
-  const [filas, setFilas] = React.useState<FilaListado[] | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
   const [editarId, setEditarId] = React.useState<string | null>(null);
   const [manual, setManual] = React.useState<BorradorGasto | null>(null);
 
@@ -87,8 +91,9 @@ export default function GastosView() {
     [periodo, desde, hasta],
   );
 
-  const cargar = React.useCallback(async () => {
-    setError(null);
+  // Caché SWR por empresa + filtros: volver a la pestaña pinta al instante y filtros repetidos no relanzan la consulta.
+  const filtros = { desde: rango.desde, hasta: rango.hasta, categoria, validacion, tipoDoc };
+  const { datos, error, recargar } = useVista<FilaListado[]>("gastos", filtros, async () => {
     let q = sb.from("gastos").select(COLUMNAS).eq("empresa_id", empresa.id)
       .order("fecha", { ascending: false }).order("created_at", { ascending: false }).limit(1000);
     if (rango.desde) q = q.gte("fecha", rango.desde);
@@ -97,17 +102,16 @@ export default function GastosView() {
     if (validacion !== "todos") q = q.eq("validado", validacion === "validados");
     if (tipoDoc !== "todos") q = q.eq("tipo_documento", tipoDoc);
     const { data, error: e } = await q;
-    if (e) {
-      setError(mensajeError(e));
-      setFilas([]);
-      return;
-    }
-    setFilas((data as FilaListado[] | null) ?? []);
-  }, [sb, empresa.id, rango, categoria, validacion, tipoDoc]);
-
-  React.useEffect(() => {
-    void cargar();
-  }, [cargar]);
+    if (e) throw new Error(mensajeError(e));
+    return (data as FilaListado[] | null) ?? [];
+  });
+  const filas = datos ?? (error ? VACIO : null);
+  // Tras guardar, editar o sincronizar un gasto: también cambian el panel y los modelos fiscales.
+  const cargar = React.useCallback(async () => {
+    invalidarVistas("panel", "fiscal");
+    await recargar();
+  }, [recargar]);
+  const busquedaLenta = useDebounce(busqueda, 200);
 
   // Tras abrir el escáner con ?escanear=1 se limpia la URL para que un refresco no lo reabra.
   React.useEffect(() => {
@@ -117,13 +121,13 @@ export default function GastosView() {
   const cola = useColaOffline(empresa.id, cargar);
 
   const visibles = React.useMemo(() => {
-    const t = busqueda.trim().toLowerCase();
+    const t = busquedaLenta.trim().toLowerCase();
     if (!filas) return [];
     if (!t) return filas;
     return filas.filter((f) =>
       [f.proveedor_nombre, f.proveedor_nif, f.numero_factura, f.concepto].some((x) => x?.toLowerCase().includes(t)),
     );
-  }, [filas, busqueda]);
+  }, [filas, busquedaLenta]);
   const tot = React.useMemo(() => totalesLista(visibles), [visibles]);
 
   return (
@@ -134,8 +138,10 @@ export default function GastosView() {
         actions={
           <>
             <ColaPendiente empresaId={empresa.id} pendientes={cola.pendientes} sincronizando={cola.sincronizando} onSincronizar={cola.sincronizar} />
+            <SoloEscritura>
             <Button icon={<Plus className="h-4 w-4" />} onClick={() => setManual(borradorVacio(hoyISO()))}>Alta manual</Button>
             <ExpenseScannerButton abrirAlMontar={escanearInicial} onGuardado={() => void cargar()} />
+            </SoloEscritura>
           </>
         }
       />

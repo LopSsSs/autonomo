@@ -80,3 +80,49 @@ describe("validación previa al envío", () => {
     expect(xmlRegistro(altaPrueba(), SISTEMA_PRUEBA)).toContain("Cliente &amp; Hijos &lt;SL&gt;");
   });
 });
+
+describe.skipIf(!hayUv)("F2, R5 y rectificativa por sustitución contra el XSD oficial", () => {
+  it("F2 simplificada sin Destinatarios es válida", () => {
+    const el = altaPrueba({ num: "T-2026-0001" });
+    el.registro.tipo_factura = "F2";
+    el.documento.receptor_nif = null;
+    el.documento.receptor_nombre = null;
+    const reg = xmlRegistro(el, SISTEMA_PRUEBA);
+    expect(reg).toContain("<sf:TipoFactura>F2</sf:TipoFactura>");
+    expect(reg).not.toContain("Destinatarios");
+    expect(validar("SuministroLR.xsd", sobreSoap(xmlRegFactu(OBLIGADO_PRUEBA, [reg])))).toBe("OK");
+  }, 120_000);
+
+  it("R1 por sustitución (S) lleva ImporteRectificacion y es válida", () => {
+    const el = altaPrueba({ num: "R-2026-0002", rect: true });
+    el.documento.tipo_rectificativa = "S";
+    el.documento.rectificada = { nif: "89890001K", numero: "F-2026-0001", fecha: "04-12-2026", base: 145, cuota: 25.2, recargo: 0 };
+    const reg = xmlRegistro(el, SISTEMA_PRUEBA);
+    expect(reg).toContain("<sf:TipoRectificativa>S</sf:TipoRectificativa>");
+    expect(reg).toContain("<sf:ImporteRectificacion><sf:BaseRectificada>145.00</sf:BaseRectificada><sf:CuotaRectificada>25.20</sf:CuotaRectificada></sf:ImporteRectificacion>");
+    expect(validar("SuministroLR.xsd", sobreSoap(xmlRegFactu(OBLIGADO_PRUEBA, [reg])))).toBe("OK");
+  }, 120_000);
+
+  it("R5 (rectificativa de simplificada) sin Destinatarios es válida", () => {
+    const el = altaPrueba({ num: "RT-2026-0001", rect: true });
+    el.registro.tipo_factura = "R5";
+    el.documento.receptor_nif = null;
+    el.documento.receptor_nombre = null;
+    const reg = xmlRegistro(el, SISTEMA_PRUEBA);
+    expect(reg).toContain("<sf:TipoFactura>R5</sf:TipoFactura>");
+    expect(reg).not.toContain("Destinatarios");
+    expect(validar("SuministroLR.xsd", sobreSoap(xmlRegFactu(OBLIGADO_PRUEBA, [reg])))).toBe("OK");
+  }, 120_000);
+
+  it("sustitución sin base/cuota de la factura sustituida se rechaza antes de enviar", () => {
+    const el = altaPrueba({ num: "R-2026-0003", rect: true });
+    el.documento.tipo_rectificativa = "S";
+    expect(() => xmlRegistro(el, SISTEMA_PRUEBA)).toThrow(ErrorValidacionXml);
+  });
+
+  it("F1 sigue exigiendo destinatario", () => {
+    const el = altaPrueba();
+    el.documento.receptor_nif = null;
+    expect(() => xmlRegistro(el, SISTEMA_PRUEBA)).toThrow(ErrorValidacionXml);
+  });
+});

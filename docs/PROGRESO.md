@@ -24,3 +24,68 @@
 ## Cierre 03-12
 - Todos los módulos creados; typecheck 0 errores; build de producción OK (20 rutas); 196 tests verdes; verificado en navegador: login, panel, facturación, firma pública, gastos, fiscal, proyectos.
 - Pendiente de revisión humana: validar huella Veri*factu contra la especificación AEAT vigente (envío/firma XML a AEAT NO implementado), probar OCR con clave real, activar 'leaked password protection' en Supabase Auth, desplegar (no hecho).
+
+## Sala autonomo-pro · 05-12 (rendimiento, seguridad y rol asesor) — SIN push, SIN deploy, SIN migraciones remotas
+- Rendimiento:
+  - Auth con `getClaims()` (ES256 + JWKS en caché) en middleware y layout.
+  - Caché SWR en memoria aislada por usuario+empresa+vista+filtros (`src/lib/cache-vistas.ts`, `src/lib/use-vista.ts`) en panel, facturación, gastos, fiscal, clientes y cobros.
+    - Se purga al cerrar sesión o cambiar de empresa.
+    - Cada escritura a PostgREST la caduca (`esMutacion` en `src/lib/supabase/client.ts`).
+    - Las búsquedas esperan 200 ms (debounce).
+  - Facturación: 1 consulta con `terceros(nombre),pagos(importe)` embebidos (antes 5.000 terceros + 5.000 cobros).
+  - /fiscal: 1 sola ronda con `documento_lineas(...)` y `gastos_iva(...)` embebidos.
+  - Borradores: RPC atómica `guardar_borrador_documento` (0016) con respaldo por pasos si no existe (PGRST202).
+- Seguridad:
+  - Rol `asesor` (0011, 0012, 0014): lee y exporta; no escribe por RLS ni por las funciones SECURITY DEFINER.
+  - MIME y tamaño en Storage (0013).
+  - Límite de peticiones compartido (0017) en /api/public/firmar.
+  - Cabeceras HSTS y COOP; CSP completa en modo Report-Only.
+- Cron diario `/api/cron/vencidas` (0015 + `netlify/functions/cron-vencidas.mts`):
+  - Exige `CRON_SECRET`, comparado con timingSafeEqual.
+  - Necesita la variable en Netlify y la migración 0015.
+- Modo demo local `npm run dev:demo` (puerto 3001):
+  - Entra sin login, con datos de ejemplo en memoria, y no toca Supabase.
+  - Solo con `next dev`; imposible en un build de producción.
+- Tests: 330 → 360 en verde; typecheck 0 errores.
+- Migraciones listas en local, pendientes del OK de David para aplicar EN ORDEN: 0011 → 0017 (0011 sola, en su propia transacción).
+- Pendiente:
+  - `resumen_panel`.
+  - Paginación del listado de facturas.
+  - pdfjs antes del OCR.
+  - VERI*FACTU F2/R5.
+  - UI y tipos del asesor.
+  - Facturas recurrentes.
+  - Email (Resend/SMTP).
+  - Playwright E2E.
+  - ESLint.
+  - CSP en modo bloqueo.
+
+## Sala autonomo-pro · 05-12 noche (cierre de fases) — SIN push, SIN deploy, SIN migraciones remotas
+- Fase 1:
+  - Panel = Fiscal: el IVA del trimestre y el 347 salen del mismo motor (`resumenPanelFiscal`), con test de cuadre.
+  - Listado de facturas por tandas (100 en pantalla y 2.000 por consulta, con «Cargar más antiguos»).
+- Fase 2:
+  - Texto nativo de PDF con pdfjs-dist antes de la IA o el OCR (`src/lib/scanner/texto-pdf.ts`, motor genérico `MotorLectura`).
+  - F2/R5 y rectificativa por sustitución (0018).
+  - Aviso de NO VERI*FACTU en producción y validación del productor.
+- Fase 3:
+  - Rol asesor en la interfaz: distintivo, acciones de escritura ocultas y editor bloqueado.
+  - Facturas y gastos recurrentes (0019, cron diario, componente `Recurrencia`).
+  - Email con Resend/SMTP y respaldo mailto (0020 de historial).
+- Fase 4:
+  - IP fiable para el límite y blindaje XXE del XML.
+  - ESLint (0 avisos, 0 `any`).
+  - Playwright E2E contra el modo demo (`npm run e2e`, 7 pruebas).
+  - Compilación de producción OK (`NEXT_DIST_DIR=.next-build npm run build`).
+- Verificación: `tsc` 0 · `eslint` 0 · vitest **391** (antes 330) · e2e 7/7 · build OK.
+- Migraciones listas, EN ORDEN y pendientes del OK de David: 0011 (sola) → 0012 → 0013 → 0014 → 0015 → 0016 → 0017 → 0018 → 0019 → 0020.
+- Variables nuevas en Netlify (cuando se despliegue): `CRON_SECRET`; opcionalmente `EMAIL_REMITENTE` + `RESEND_API_KEY` (o `SMTP_*`).
+- Pendiente:
+  - CSP en modo bloqueo, tras comprobar en producción que no hay avisos.
+  - Firma XAdES para NO VERI*FACTU.
+  - Probar F2/R5 en el entorno de pruebas de la AEAT.
+  - OK visual de David.
+- Revisión de Gemini (05-12), corregida:
+  - 0018: el tope de 3.000 € se comprueba después de recalcular y sobre el importe IVA incluido; el NIF vacío ya no bloquea las simplificadas; parche de una sola línea, independiente de CRLF; se añade 0016 a los prerrequisitos.
+  - Editor: «Cliente» opcional en las simplificadas, avisos fuera del `<label>` con buen contraste, aviso de la rectificación por sustitución.
+  - Recurrencias: selector sin ocupar todo el ancho, nota visible, «Quitar» con confirmación, carga por botón, `role="alert"`.

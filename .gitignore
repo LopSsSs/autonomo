@@ -1,6 +1,7 @@
 # dependencias y builds
 node_modules
 .next
+.next-demo
 out
 build
 dist
@@ -27,3 +28,7 @@ start.log
 Thumbs.db
 tmp
 .tmp
+.next-build
+graphify-out
+playwright-report
+test-results

@@ -1,4 +1,5 @@
 "use client";
+import { SoloEscritura } from "@/components/solo-escritura";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -6,15 +7,24 @@ import { FilePlus2, FileText, Search } from "lucide-react";
 import { Badge, Card, EmptyState, ErrorBox, Input, PageHeader, Select, Spinner, Stat, Tabs } from "@/components/glass";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { eur, fechaES } from "@/lib/utils";
+import { useDebounce, useVista } from "@/lib/use-vista";
 import { mensajeError } from "./datos";
+import { pendienteDe } from "./pendiente";
 import { ESTADO_TONO, esFactura, estadoVisible, estadosDeTipo, etiquetaEstado } from "./estados";
 import { TIPO_LABEL, TIPO_PLURAL, TIPOS_DOC, type Documento, type EstadoDoc, type TipoDoc } from "./tipos";
+/** Lista vacía estable (una nueva en cada render invalidaría los useMemo). */const VACIO: never[] = [];
 
 type Fila = Pick<
   Documento,
   "id" | "tipo" | "estado" | "numero_completo" | "fecha_emision" | "fecha_vencimiento" | "tercero_id" | "receptor_nombre" | "total" | "emitido_at" | "created_at"
 >;
-type Cobro = { id: string; pendiente: number };
+type FilaEmbebida = Fila & { terceros: { nombre: string } | null; pagos: { importe: number | string }[] | null };
+
+const SIN_MAPA: Record<string, string> = {};
+const SIN_MAPA_NUM: Record<string, number> = {};
+/** Documentos por petición a la BD y filas pintadas por tanda (carga progresiva). */
+const LOTE_BD = 2000;
+const LOTE_PANTALLA = 100;
 
 const COLUMNAS = "id,tipo,estado,numero_completo,fecha_emision,fecha_vencimiento,tercero_id,receptor_nombre,total,emitido_at,created_at";
 
@@ -30,37 +40,39 @@ export function ListadoDocumentos() {
   const params = useSearchParams();
   const tab = tabValida(params.get("tab"));
 
-  const [docs, setDocs] = React.useState<Fila[] | null>(null);
-  const [nombres, setNombres] = React.useState<Record<string, string>>({});
-  const [cobros, setCobros] = React.useState<Record<string, number>>({});
-  const [error, setError] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
+  const qLenta = useDebounce(q, 200);
   const [estado, setEstado] = React.useState<EstadoDoc | "">("");
 
-  React.useEffect(() => {
-    let vivo = true;
-    (async () => {
-      try {
-        const [d, t, c] = await Promise.all([
-          sb.from("documentos").select(COLUMNAS).eq("empresa_id", empresa.id).order("created_at", { ascending: false }).limit(2000),
-          sb.from("terceros").select("id,nombre").eq("empresa_id", empresa.id).limit(5000),
-          sb.from("v_cobros_pendientes").select("id,pendiente").eq("empresa_id", empresa.id).limit(5000),
-        ]);
-        if (d.error) throw d.error;
-        if (t.error) throw t.error;
-        if (c.error) throw c.error;
-        if (!vivo) return;
-        setDocs((d.data ?? []) as Fila[]);
-        setNombres(Object.fromEntries(((t.data ?? []) as { id: string; nombre: string }[]).map((x) => [x.id, x.nombre])));
-        setCobros(Object.fromEntries(((c.data ?? []) as Cobro[]).map((x) => [x.id, Number(x.pendiente)])));
-      } catch (e) {
-        if (vivo) setError(mensajeError(e));
-      }
-    })();
-    return () => {
-      vivo = false;
-    };
-  }, [sb, empresa.id]);
+  // Una sola consulta con relaciones embebidas (nombre del cliente y cobros del documento) en vez de descargar
+  // hasta 5.000 terceros y 5.000 cobros para cruzarlos en el navegador. Caché SWR por empresa.
+  const [tope, setTope] = React.useState(LOTE_BD);
+  const [mostrar, setMostrar] = React.useState(LOTE_PANTALLA);
+  // Al cambiar de pestaña, filtro o búsqueda se vuelve a pintar desde el principio.
+  React.useEffect(() => setMostrar(LOTE_PANTALLA), [tab, estado, qLenta]);
+
+  const vista = useVista<{ docs: Fila[]; nombres: Record<string, string>; cobros: Record<string, number> }>("facturacion", { tope }, async () => {
+    const { data, error: e } = await sb
+      .from("documentos")
+      .select(`${COLUMNAS},terceros(nombre),pagos(importe)`)
+      .eq("empresa_id", empresa.id)
+      .order("created_at", { ascending: false })
+      .limit(tope);
+    if (e) throw new Error(mensajeError(e));
+    const filas = (data ?? []) as unknown as FilaEmbebida[];
+    const nombres: Record<string, string> = {};
+    const cobros: Record<string, number> = {};
+    for (const f of filas) {
+      if (f.tercero_id && f.terceros?.nombre) nombres[f.tercero_id] = f.terceros.nombre;
+      const p = pendienteDe(f);
+      if (p > 0) cobros[f.id] = p;
+    }
+    return { docs: filas.map(({ terceros: _t, pagos: _p, ...d }) => d), nombres, cobros };
+  });
+  const docs = vista.datos?.docs ?? (vista.error ? VACIO : null);
+  const nombres = vista.datos?.nombres ?? SIN_MAPA;
+  const cobros = vista.datos?.cobros ?? SIN_MAPA_NUM;
+  const error = vista.error;
 
   const cambiarTab = (t: TipoDoc) => {
     setEstado("");
@@ -76,12 +88,12 @@ export function ListadoDocumentos() {
   const cliente = React.useCallback((d: Fila) => d.receptor_nombre ?? (d.tercero_id ? nombres[d.tercero_id] : null) ?? "Sin cliente", [nombres]);
 
   const filtrados = React.useMemo(() => {
-    const txt = q.trim().toLowerCase();
+    const txt = qLenta.trim().toLowerCase();
     return (docs ?? [])
       .filter((d) => d.tipo === tab)
       .filter((d) => !estado || estadoVisible(d) === estado)
       .filter((d) => !txt || `${d.numero_completo ?? ""} ${cliente(d)}`.toLowerCase().includes(txt));
-  }, [docs, tab, estado, q, cliente]);
+  }, [docs, tab, estado, qLenta, cliente]);
 
   const emitidos = filtrados.filter((d) => d.emitido_at);
   const totalEmitido = emitidos.reduce((s, d) => s + Number(d.total), 0);
@@ -94,11 +106,11 @@ export function ListadoDocumentos() {
         title="Facturación"
         subtitle="Presupuestos, albaranes, facturas y rectificativas"
         actions={
-          tab === "rectificativa" ? undefined : (
+          tab === "rectificativa" ? undefined : (<SoloEscritura>
             <Link href={`/facturacion/nuevo?tipo=${tab}`} className="glass-btn-primary">
               <FilePlus2 className="h-4 w-4" />
               {tab === "presupuesto" ? "Nuevo presupuesto" : tab === "albaran" ? "Nuevo albarán" : "Nueva factura"}
-            </Link>
+            </Link></SoloEscritura>
           )
         }
       />
@@ -170,7 +182,7 @@ export function ListadoDocumentos() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtrados.map((d) => {
+                    {filtrados.slice(0, mostrar).map((d) => {
                       const e = estadoVisible(d);
                       return (
                         <tr key={d.id}>
@@ -192,6 +204,20 @@ export function ListadoDocumentos() {
                 </table>
               </div>
             </Card>
+          )}
+          {(filtrados.length > mostrar || (docs.length >= tope && mostrar >= filtrados.length)) && (
+            <div className="mt-4 flex flex-col items-center gap-1">
+              <button
+                type="button"
+                className="glass-btn"
+                onClick={() => (filtrados.length > mostrar ? setMostrar((m) => m + LOTE_PANTALLA) : setTope((t) => t + LOTE_BD))}
+              >
+                {filtrados.length > mostrar ? `Mostrar ${Math.min(LOTE_PANTALLA, filtrados.length - mostrar)} más` : "Cargar documentos más antiguos"}
+              </button>
+              <span className="text-xs text-muted-foreground">
+                {filtrados.length > mostrar ? `Viendo ${mostrar} de ${filtrados.length}` : `Se han cargado los ${docs.length} documentos más recientes`}
+              </span>
+            </div>
           )}
         </>
       ) : null}

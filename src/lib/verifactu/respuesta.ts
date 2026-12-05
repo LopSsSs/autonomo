@@ -18,11 +18,16 @@ export type RespuestaAeat =
   | { tipo: "fault"; codigo: string | null; mensaje: string }
   | { tipo: "desconocida"; mensaje: string };
 
+/** Carácter de una referencia numérica; fuera del rango Unicode (o un sustituto) queda como U+FFFD en vez de lanzar. */
+function caracter(cp: number): string {
+  return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : "�";
+}
+
 function desescapar(v: string): string {
   return v
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]{1,8});/gi, (_, h: string) => caracter(parseInt(h, 16)))
+    .replace(/&#(\d{1,10});/g, (_, d: string) => caracter(Number(d)))
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 }
 const patron = (nombre: string, g = "") =>
@@ -38,6 +43,9 @@ function bloques(xml: string, nombre: string): string[] {
 }
 
 export function leerRespuesta(xml: string): RespuestaAeat {
+  // La AEAT nunca envía DTD: una respuesta con <!DOCTYPE o <!ENTITY se descarta (defensa en profundidad frente a XXE;
+  // este lector no expande entidades externas en ningún caso).
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) return { tipo: "desconocida", mensaje: "Respuesta con DTD rechazada" };
   if (/<(?:[\w.-]+:)?Fault[\s>]/.test(xml)) {
     return { tipo: "fault", codigo: valor(xml, "faultcode"), mensaje: valor(xml, "faultstring") ?? "Error SOAP sin descripción" };
   }

@@ -13,22 +13,7 @@ const n = (v: unknown): number => {
   return Number.isFinite(x) ? x : 0;
 };
 
-type Resp<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
-
-/** Consulta por lotes de ids (evita URLs demasiado largas) con un máximo de peticiones simultáneas. */
-async function porLotes<T>(ids: string[], consulta: (lote: string[]) => Resp<T>, tamano = 80, paralelo = 4): Promise<T[]> {
-  const lotes: string[][] = [];
-  for (let i = 0; i < ids.length; i += tamano) lotes.push(ids.slice(i, i + tamano));
-  const salida: T[] = [];
-  for (let i = 0; i < lotes.length; i += paralelo) {
-    const respuestas = await Promise.all(lotes.slice(i, i + paralelo).map((l) => consulta(l)));
-    for (const r of respuestas) {
-      if (r.error) throw new Error(r.error.message);
-      salida.push(...(r.data ?? []));
-    }
-  }
-  return salida;
-}
+const COLS_LINEA = "base,iva_pct,cuota_iva,recargo_eq_pct,cuota_recargo,irpf_pct,retencion,tipo_operacion,exento,epigrafe_id";
 
 type DocFila = {
   id: string;
@@ -92,15 +77,15 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
   const hasta = `${anio}-12-31`;
 
   const [docs, gastosFilas, epigrafes, bienesFilas, cuotasFilas] = await Promise.all([
-    traerTodo<DocFila>((d, h) =>
-      sb.from("documentos").select("id,numero_completo,tipo,fecha_emision,receptor_nif,receptor_nombre,hash_actual")
+    traerTodo<DocFila & { documento_lineas: Omit<LineaFila, "documento_id">[] | null }>((d, h) =>
+      sb.from("documentos").select(`id,numero_completo,tipo,fecha_emision,receptor_nif,receptor_nombre,hash_actual,documento_lineas(${COLS_LINEA})`)
         .eq("empresa_id", empresaId).in("tipo", ["factura", "rectificativa"]).not("emitido_at", "is", null)
         .neq("estado", "anulada") // una factura anulada (registro de anulación VERI*FACTU) no computa en 303/130/347
         .gte("fecha_emision", desde).lte("fecha_emision", hasta).order("id").range(d, h),
     ),
-    traerTodo<GastoFila>((d, h) =>
+    traerTodo<GastoFila & { gastos_iva: Omit<GastoIvaFila, "gasto_id">[] | null }>((d, h) =>
       sb.from("gastos")
-        .select("id,fecha,proveedor_nif,proveedor_nombre,numero_factura,tipo_documento,categoria,base_imponible,cuota_iva,recargo_eq,retencion_irpf,total,deducible_pct,iva_deducible,afecto_actividad,tipo_retencion,es_bien_inversion,archivo_path")
+        .select("id,fecha,proveedor_nif,proveedor_nombre,numero_factura,tipo_documento,categoria,base_imponible,cuota_iva,recargo_eq,retencion_irpf,total,deducible_pct,iva_deducible,afecto_actividad,tipo_retencion,es_bien_inversion,archivo_path,gastos_iva(iva_pct,base,cuota)")
         .eq("empresa_id", empresaId).eq("validado", true).gte("fecha", desde).lte("fecha", hasta).order("id").range(d, h),
     ),
     traerTodo<{ id: string; tipo: string }>((d, h) => sb.from("epigrafes_iae").select("id,tipo").eq("empresa_id", empresaId).order("id").range(d, h)),
@@ -115,16 +100,9 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
     ),
   ]);
 
-  const [lineas, ivas] = await Promise.all([
-    porLotes<LineaFila>(docs.map((d) => d.id), (lote) =>
-      sb.from("documento_lineas")
-        .select("documento_id,base,iva_pct,cuota_iva,recargo_eq_pct,cuota_recargo,irpf_pct,retencion,tipo_operacion,exento,epigrafe_id")
-        .eq("empresa_id", empresaId).in("documento_id", lote),
-    ),
-    porLotes<GastoIvaFila>(gastosFilas.map((g) => g.id), (lote) =>
-      sb.from("gastos_iva").select("gasto_id,iva_pct,base,cuota").eq("empresa_id", empresaId).in("gasto_id", lote),
-    ),
-  ]);
+  // Líneas e IVA de gastos llegan embebidos en la misma respuesta (antes: segunda ronda por lotes de 80 ids).
+  const lineas: LineaFila[] = docs.flatMap((d) => (d.documento_lineas ?? []).map((l) => ({ ...l, documento_id: d.id })));
+  const ivas: GastoIvaFila[] = gastosFilas.flatMap((g) => (g.gastos_iva ?? []).map((i) => ({ ...i, gasto_id: g.id })));
 
   // Un epígrafe empresarial/agrícola/ganadero no cuenta para la regla del 70 % (solo los profesionales).
   const esProfesional = new Map(epigrafes.map((e) => [e.id, e.tipo === "profesional"]));

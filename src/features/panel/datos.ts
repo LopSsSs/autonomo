@@ -2,6 +2,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { errMsg, traerTodo } from "./comun";
 import { gastosDeduciblesPorMes, ingresosPorMes, type FilaCuota, type FilaGasto, type FilaIngreso } from "./calculos";
+import { cargarDatosFiscales } from "@/features/fiscal/datos";
+import { resumenPanelFiscal } from "@/features/fiscal/calculos";
+import type { Trimestre } from "@/lib/fiscal";
 
 export type CobroPendiente = {
   id: string;
@@ -56,7 +59,7 @@ export async function cargarPanel(sb: SupabaseClient, empresaId: string, hoy: Da
   const desde = `${anio}-01-01`;
   const hasta = `${anio}-12-31`;
 
-  const [rIng, rGas, rCuo, r303, rCob, r347, r70, rUlt, rNDoc, rNGas] = await Promise.allSettled([
+  const [rIng, rGas, rCuo, r303, rCob, r70, rUlt, rNDoc, rNGas] = await Promise.allSettled([
     traerTodo<FilaIngreso>((d, h) =>
       sb.from("documentos").select("fecha_emision,base_imponible").eq("empresa_id", empresaId)
         .in("tipo", ["factura", "rectificativa"]).not("emitido_at", "is", null)
@@ -67,12 +70,12 @@ export async function cargarPanel(sb: SupabaseClient, empresaId: string, hoy: Da
         .eq("validado", true).gte("fecha", desde).lte("fecha", hasta).order("id").range(d, h),
     ),
     sb.from("cuotas_autonomo").select("periodo,importe,pagada").eq("empresa_id", empresaId).gte("periodo", desde).lte("periodo", hasta),
-    sb.rpc("modelo_303", { p_empresa: empresaId, p_anio: anio, p_trim: trim }),
+    // IVA del trimestre y 347 con el motor de /fiscal (fuente única de verdad, cuadra al céntimo).
+    cargarDatosFiscales(sb, empresaId, anio),
     traerTodo<CobroPendiente>((d, h) =>
       sb.from("v_cobros_pendientes").select("id,numero_completo,receptor_nombre,tercero_id,fecha_vencimiento,pendiente,vencida,dias_vencida")
         .eq("empresa_id", empresaId).order("fecha_vencimiento", { ascending: true }).order("id").range(d, h),
     ),
-    sb.from("v_alerta_347").select("*").eq("empresa_id", empresaId),
     autonomo ? sb.rpc("regla_70", { p_empresa: empresaId, p_anio: anio }) : Promise.resolve({ data: null, error: null }),
     sb.from("documentos").select("id,numero_completo,tipo,estado,fecha_emision,receptor_nombre,total").eq("empresa_id", empresaId)
       .in("tipo", ["factura", "rectificativa"]).not("emitido_at", "is", null)
@@ -97,13 +100,14 @@ export async function cargarPanel(sb: SupabaseClient, empresaId: string, hoy: Da
   if (rGas.status === "fulfilled") gastos = rGas.value; else avisos.push(`Gastos: ${motivo(rGas)}`);
   const cuotas = datos<FilaCuota[]>(rCuo, "Cuotas de autónomo") ?? [];
 
-  const filas303 = datos<{ concepto: string; cuota: number | null }[]>(r303, "IVA del trimestre");
-  const resultado = filas303?.find((f) => f.concepto === "resultado_303");
+  let fiscal: ReturnType<typeof resumenPanelFiscal> | null = null;
+  if (r303.status === "fulfilled") fiscal = resumenPanelFiscal(r303.value, anio, trim as Trimestre);
+  else avisos.push(`IVA del trimestre: ${motivo(r303)}`);
   let cobros: CobroPendiente[] = [];
   if (rCob.status === "fulfilled") cobros = rCob.value.map((c) => ({ ...c, pendiente: Number(c.pendiente), dias_vencida: Number(c.dias_vencida) }));
   else avisos.push(`Cobros pendientes: ${motivo(rCob)}`);
 
-  const a347 = (datos<Alerta347[]>(r347, "Alertas 347") ?? []).map((a) => ({ ...a, acumulado: Number(a.acumulado), umbral: Number(a.umbral) }));
+  const a347: Alerta347[] = fiscal?.alertas347 ?? [];
   const d70 = datos<Regla70[] | Regla70>(r70, "Regla del 70 %");
   const regla70 = Array.isArray(d70) ? (d70[0] ?? null) : d70;
   const ultimas = (datos<UltimaFactura[]>(rUlt, "Últimas facturas") ?? []).map((u) => ({ ...u, total: Number(u.total) }));
@@ -114,7 +118,7 @@ export async function cargarPanel(sb: SupabaseClient, empresaId: string, hoy: Da
     trim,
     ingresosMes: ingresosPorMes(ingresos, anio),
     gastosMes: gastosDeduciblesPorMes(gastos, cuotas, anio),
-    iva303: resultado ? Number(resultado.cuota ?? 0) : null,
+    iva303: fiscal ? fiscal.iva303 : null,
     cobros,
     alertas347: a347,
     regla70: regla70 ? {

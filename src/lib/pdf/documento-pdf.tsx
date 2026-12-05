@@ -117,6 +117,7 @@ export function DocumentoPdf({ doc, lineas, empresa, extra, logo, qr }: PropsPdf
 
         <View style={s.cabecera}>
           <View style={s.marca}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text -- Image de @react-pdf: el PDF no admite alt */}
             {logo ? <Image src={logo} style={s.logo} /> : null}
             <View style={{ flex: 1 }}>
               <Text style={s.emisorNombre}>{emisorNombre}</Text>
@@ -129,6 +130,7 @@ export function DocumentoPdf({ doc, lineas, empresa, extra, logo, qr }: PropsPdf
             <View style={s.qrBloque} wrap={false}>
               <Text style={s.qrTexto}>QR tributario:</Text>
               <View style={s.qrMarco}>
+                {/* eslint-disable-next-line jsx-a11y/alt-text -- Image de @react-pdf: el PDF no admite alt */}
                 <Image src={qr} style={s.qr} />
               </View>
               {esQrVerifactu(doc.qr_payload) ? (

@@ -54,6 +54,9 @@ export type Documento = {
   documento_origen_id: string | null;
   rectifica_a_id: string | null;
   motivo_rectificacion: string | null;
+  /** Columnas de la migración 0018 (ausentes antes de aplicarla). */
+  es_simplificada?: boolean | null;
+  tipo_rectificativa?: "S" | "I" | null;
   emisor_nif: string | null;
   emisor_nombre: string | null;
   receptor_nif: string | null;

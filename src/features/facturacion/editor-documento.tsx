@@ -51,7 +51,20 @@ const BOTON_EMITIR: Record<TipoDoc, string> = {
   rectificativa: "Emitir rectificativa",
 };
 
-export function EditorDocumento({ inicial, tipoNuevo = "factura", desde = null, clienteInicial = null, onEmitido }: Props) {
+/** El asesor solo lee: en vez del formulario ve un aviso (la BD rechazaría igualmente cualquier escritura). */
+export function EditorDocumento(props: Props) {
+  const { rol } = useEmpresa();
+  if (rol === "asesor") {
+    return (
+      <Card>
+        <p className="text-sm">Tu acceso es de <strong>asesor</strong>: puedes consultar y exportar, pero no crear ni modificar documentos.</p>
+      </Card>
+    );
+  }
+  return <EditorDocumentoFormulario {...props} />;
+}
+
+function EditorDocumentoFormulario({ inicial, tipoNuevo = "factura", desde = null, clienteInicial = null, onEmitido }: Props) {
   const { empresa } = useEmpresa();
   const sb = useSupabase();
   const toast = useToast();
@@ -67,6 +80,7 @@ export function EditorDocumento({ inicial, tipoNuevo = "factura", desde = null, 
     tipo, tercero_id: null, proyecto_id: null, fecha_emision: hoyISO(), fecha_vencimiento: "",
     forma_pago: "Transferencia bancaria", iban_cobro: empresa.iban ?? "", notas: "",
     documento_origen_id: null, rectifica_a_id: null, motivo_rectificacion: "",
+    es_simplificada: false, tipo_rectificativa: "I",
   });
   const [lineas, setLineas] = React.useState<LineaForm[]>([]);
   const [aplicarRet, setAplicarRet] = React.useState(false);
@@ -130,6 +144,7 @@ export function EditorDocumento({ inicial, tipoNuevo = "factura", desde = null, 
             fecha_vencimiento: d.fecha_vencimiento ?? "", forma_pago: d.forma_pago ?? "", iban_cobro: d.iban_cobro ?? "",
             notas: d.notas ?? "", documento_origen_id: d.documento_origen_id, rectifica_a_id: d.rectifica_a_id,
             motivo_rectificacion: d.motivo_rectificacion ?? "",
+            es_simplificada: d.es_simplificada === true, tipo_rectificativa: d.tipo_rectificativa === "S" ? "S" : "I",
           });
           setLineas(ls);
           setAplicarRet(ls.some((l) => l.irpf > 0));
@@ -279,7 +294,8 @@ export function EditorDocumento({ inicial, tipoNuevo = "factura", desde = null, 
     }
     if (tipo === "rectificativa" && !cab.motivo_rectificacion.trim()) return "El motivo de la rectificación es obligatorio";
     if (paraEmitir) {
-      if (!cab.tercero_id) return "Selecciona el cliente antes de emitir";
+      if (!cab.tercero_id && !(tipo === "factura" && cab.es_simplificada)) return "Selecciona el cliente antes de emitir";
+      if (tipo === "factura" && cab.es_simplificada && preview.total + preview.retencion > 3000) return "Una factura simplificada no puede superar 3.000 € IVA incluido: emite una factura completa";
       if (lineas.length === 0) return "No se puede emitir un documento sin líneas";
       if (!cab.fecha_emision) return "Indica la fecha del documento";
     }
@@ -410,7 +426,7 @@ export function EditorDocumento({ inicial, tipoNuevo = "factura", desde = null, 
               <h2 className="text-sm font-semibold">Cliente y fechas</h2>
               <Badge tone="neutral">Borrador</Badge>
             </div>
-            <Field label="Cliente *">
+            <Field label={tipo === "factura" && cab.es_simplificada ? "Cliente (opcional en simplificada)" : "Cliente *"}>
               <SelectorCliente
                 clientes={maestros.clientes}
                 valor={cab.tercero_id}
@@ -435,6 +451,34 @@ export function EditorDocumento({ inicial, tipoNuevo = "factura", desde = null, 
                 </Field>
               )}
             </div>
+            {tipo === "factura" && (
+              <div className="grid gap-1">
+                <label className="flex items-start gap-3 text-sm">
+                  <input type="checkbox" className="mt-1 h-4 w-4 accent-orange-500" checked={cab.es_simplificada} onChange={(e) => cambiarCab({ es_simplificada: e.target.checked })} />
+                  <span>Factura simplificada (ticket, sin datos obligatorios del cliente)</span>
+                </label>
+                {cab.es_simplificada && preview.total + preview.retencion > 400 && (
+                  <p role="status" className="pl-7 text-xs text-amber-300">
+                    {preview.total + preview.retencion > 3000
+                      ? "Supera 3.000 € IVA incluido: no se puede emitir como simplificada. Emite una factura completa."
+                      : "Supera 400 € IVA incluido: solo se admite en las actividades del art. 4.1 del RD 1619/2012 (hasta 3.000 €). Si no es tu caso, emite una factura completa."}
+                  </p>
+                )}
+              </div>
+            )}
+            {tipo === "rectificativa" && (
+              <Field label="Tipo de rectificación" hint="Por diferencias: la rectificativa recoge solo la variación. Por sustitución: reemplaza por completo a la factura original.">
+                <Select value={cab.tipo_rectificativa} onChange={(e) => cambiarCab({ tipo_rectificativa: e.target.value === "S" ? "S" : "I" })}>
+                  <option value="I">Por diferencias</option>
+                  <option value="S">Por sustitución</option>
+                </Select>
+                {cab.tipo_rectificativa === "S" && (
+                  <p role="status" className="mt-1 text-xs text-amber-300">
+                    Por sustitución, las líneas deben recoger los importes finales correctos (en positivo), no la anulación en negativo: revisa las líneas copiadas.
+                  </p>
+                )}
+              </Field>
+            )}
             {tipo === "rectificativa" && (
               <Field label="Motivo de la rectificación *" hint="Obligatorio: aparece en la factura (p. ej. error en el importe, devolución, descuento posterior).">
                 <Textarea rows={2} value={cab.motivo_rectificacion} onChange={(e) => cambiarCab({ motivo_rectificacion: e.target.value })} />

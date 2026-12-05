@@ -203,3 +203,28 @@ export function calcularFiscal(
     avisos,
   };
 }
+
+/** Alerta del 347 tal como la pinta el panel. */
+export type AlertaPanel347 = { origen: "ventas" | "compras"; nif: string; nombre: string | null; acumulado: number; umbral: number; supera: boolean; cerca: boolean };
+
+/**
+ * IVA del trimestre y alertas del 347 para el PANEL con el MISMO motor y los mismos datos que /fiscal
+ * (fuente única de verdad: cuota autorrepercutida ISP/ROI en el 303; sin alquileres del 180 ni entregas del 349 en el 347).
+ * Antes el panel usaba la RPC modelo_303 y la vista v_alerta_347, que no aplicaban esas reglas y descuadraban.
+ */
+export function resumenPanelFiscal(datos: DatosFiscales, anio: number, trimestre: Trimestre): { iva303: number; alertas347: AlertaPanel347[] } {
+  const previo = modelo390(datos.facturas, datos.gastos, anio - 1);
+  const pendienteAnterior = previo.trimestres[3]?.tipoResultado === "a_devolver" ? 0 : previo.pendienteCompensar;
+  const m303 = modelo390(datos.facturas, datos.gastos, anio, pendienteAnterior).trimestres[trimestre - 1];
+  const m347 = modelo347(datos.facturas, datos.gastos, anio);
+  const alertas347 = [...m347.declarables, ...m347.sinNif, ...m347.alertas].map((o) => ({
+    origen: o.clave === "B" ? ("ventas" as const) : ("compras" as const),
+    nif: o.nif,
+    nombre: o.nombre,
+    acumulado: o.total,
+    umbral: m347.umbral,
+    supera: o.estado === "supera",
+    cerca: o.estado !== "por_debajo",
+  }));
+  return { iva303: m303?.resultado ?? 0, alertas347 };
+}

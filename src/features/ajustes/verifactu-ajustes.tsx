@@ -595,6 +595,11 @@ export function AjustesVerifactu() {
             </Select>
           </Field>
 
+          {modo === "no_verifactu" && entorno === "produccion" && (
+            <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 sm:col-span-2" role="alert">
+              <strong>Atención:</strong> en la modalidad NO VERI*FACTU el Reglamento (RD 1007/2023) exige que cada registro de facturación se firme electrónicamente (XAdES) y se conserve íntegro. Esta app todavía no firma los registros con XAdES, así que en producción esta modalidad <strong>no cumple aún todos los requisitos</strong>. Mientras tanto, usa la modalidad VERI*FACTU o consulta con tu asesor.
+            </div>
+          )}
           {modo === "verifactu" && (
             <div className="rounded-2xl border border-orange-400/30 bg-orange-500/10 px-4 py-3 text-xs text-orange-200 sm:col-span-2">
               Una vez remitas facturas en producción, no podrás volver a NO VERI*FACTU hasta el año siguiente.

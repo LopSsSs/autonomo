@@ -18,9 +18,11 @@ export async function updateSession(request: NextRequest) {
       },
     },
   });
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims verifica la firma del JWT (ES256) en local con las claves públicas del proyecto (JWKS en caché)
+  // y rechaza tokens caducados: ya no hay un viaje al servidor de Auth en cada navegación. La sesión se sigue
+  // renovando aquí mismo (getSession interno) y las cookies nuevas viajan en la respuesta.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? data.claims : null;
   const path = request.nextUrl.pathname;
   const esPublica = PUBLICAS.some((p) => path === p.replace(/\/$/, "") || path.startsWith(p));
   if (!user && !esPublica) {

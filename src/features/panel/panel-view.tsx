@@ -2,9 +2,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, CalendarClock, FilePlus2, FileText, Landmark, ScanLine, Users, Wallet } from "lucide-react";
-import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, Panel, Spinner, Stat, Tabs, type Tone } from "@/components/glass";
-import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
+import { Badge, Button, Card, EmptyState, ErrorBox, Panel, Spinner, Stat, Tabs, type Tone } from "@/components/glass";
+import { puedeEscribir, useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { eur, fechaES } from "@/lib/utils";
+import { useVista } from "@/lib/use-vista";
 import { cargarPanel, type DatosPanel } from "./datos";
 import { errMsg } from "./comun";
 import { sumaPeriodo } from "./calculos";
@@ -29,23 +30,23 @@ const ACCESOS = [
 
 export default function PanelView() {
   const sb = useSupabase();
-  const { empresa, perfil } = useEmpresa();
+  const { empresa, perfil, rol } = useEmpresa();
+  const escribir = puedeEscribir(rol);
   const autonomo = empresa.regimen === "autonomo";
   const [hoy, setHoy] = React.useState<Date | null>(null);
-  const [datos, setDatos] = React.useState<DatosPanel | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
   const [periodo, setPeriodo] = React.useState<Periodo>("anio");
 
   React.useEffect(() => setHoy(new Date()), []);
-  React.useEffect(() => {
-    if (!hoy) return;
-    let vivo = true;
-    setError(null);
-    cargarPanel(sb, empresa.id, hoy, autonomo)
-      .then((d) => vivo && setDatos(d))
-      .catch((e) => vivo && setError(errMsg(e)));
-    return () => { vivo = false; };
-  }, [sb, empresa.id, autonomo, hoy]);
+  // Caché SWR: volver al panel pinta al instante el último resumen y lo revalida detrás si tiene más de 30 s.
+  const vista = useVista<DatosPanel>("panel", { autonomo }, async () => {
+    try {
+      return await cargarPanel(sb, empresa.id, hoy ?? new Date(), autonomo);
+    } catch (e) {
+      throw new Error(errMsg(e));
+    }
+  }, hoy !== null);
+  const datos = vista.datos ?? null;
+  const error = vista.error;
 
   const nombre = autonomo
     ? (perfil?.nombre_fiscal ?? empresa.nombre_comercial ?? empresa.razon_social).split(" ")[0]
@@ -61,7 +62,7 @@ export default function PanelView() {
           {hoy ? hoy.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : " "}
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
-          {ACCESOS.map((a) => (
+          {ACCESOS.filter(() => escribir).map((a) => (
             <Link key={a.href} href={a.href} className={a.primario ? "glass-btn-primary" : "glass-btn"}>
               <a.icon className="h-4 w-4" />
               {a.label}
@@ -156,8 +157,8 @@ export default function PanelView() {
             text="Cuando emitas tu primera factura o registres un gasto verás aquí tus ingresos, el IVA del trimestre y lo que te deben."
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Link href="/clientes" className="glass-btn"><Users className="h-4 w-4" />Crear un cliente</Link>
-                <Link href="/facturacion/nuevo?tipo=factura" className="glass-btn-primary"><FilePlus2 className="h-4 w-4" />Emitir tu primera factura</Link>
+                {escribir && (<><Link href="/clientes" className="glass-btn"><Users className="h-4 w-4" />Crear un cliente</Link>
+                <Link href="/facturacion/nuevo?tipo=factura" className="glass-btn-primary"><FilePlus2 className="h-4 w-4" />Emitir tu primera factura</Link></>)}
                 <Link href="/ajustes" className="glass-btn"><Landmark className="h-4 w-4" />Completar el perfil fiscal</Link>
               </div>
             }

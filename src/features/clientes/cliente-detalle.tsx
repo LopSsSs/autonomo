@@ -1,4 +1,5 @@
 "use client";
+import { SoloEscritura } from "@/components/solo-escritura";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -157,6 +158,7 @@ export function ClienteDetalle({ id }: { id: string }) {
         subtitle={`${TIPO_TERCERO_LABEL[t.tipo]}${t.nif ? ` · ${t.nif}` : ""}${t.activo ? "" : " · archivado"}`}
         actions={
           <>
+            <SoloEscritura>
             {esCliente && (
               <>
                 <Link href={nuevoDoc("presupuesto")} className="glass-btn"><FilePlus2 className="h-4 w-4" />Presupuesto</Link>
@@ -164,6 +166,7 @@ export function ClienteDetalle({ id }: { id: string }) {
               </>
             )}
             <Button icon={<Pencil className="h-4 w-4" />} onClick={() => setEditando(true)}>Editar</Button>
+            </SoloEscritura>
           </>
         }
       />
