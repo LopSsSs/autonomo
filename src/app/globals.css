@@ -70,6 +70,10 @@
   }
 
   html { color-scheme: dark; }
+  /* Móvil: la página solo se desplaza arriba y abajo (clip no rompe el encabezado sticky, a diferencia de hidden)
+     y todo un pelín más compacto (las medidas van en rem). */
+  html, body { overflow-x: clip; }
+  @media (max-width: 640px) { html { font-size: 15px; } }
   * { @apply border-border/20; }
   body {
     @apply bg-background text-foreground antialiased;
@@ -145,6 +149,9 @@
     display: flex; justify-content: space-around; align-items: center; padding: .4rem .6rem;
     border-radius: var(--r-panel); --glass-tint: rgba(30,30,36,.5); box-shadow: var(--sombra-int), var(--sombra-ventana);
   }
+  /* En el plan gratuito Netlify pone su etiqueta abajo a la derecha (no se puede ocultar): la barra sube por encima. */
+  html:has(#nl-badge-frame) .glass-nav { bottom: calc(.9rem + 3.6rem); }
+  html:has(#nl-badge-frame) main { padding-bottom: 12rem; }
   .glass-nav-item { display: flex; flex-direction: column; align-items: center; gap: .1rem; font-size: .68rem; color: hsl(var(--muted-foreground)); padding: .15rem .5rem; }
   .glass-nav-item .icono { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: var(--r-pill); transition: background .2s, box-shadow .2s; }
   .glass-nav-item[data-active="true"] { color: hsl(var(--naranja-300)); }

@@ -205,7 +205,7 @@ export default function PanelView() {
         </>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card>
           <div className="mb-3 flex items-center gap-2">
             <CalendarClock className="h-5 w-5 texto-acento" />
