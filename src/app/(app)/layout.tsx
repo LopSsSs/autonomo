@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { EmpresaProvider, esRol, type Contexto, type Empresa, type PerfilFiscal } from "@/components/providers/empresa-provider";
+import { esRol } from "@/lib/roles";
+import { EmpresaProvider, type Contexto, type Empresa, type PerfilFiscal } from "@/components/providers/empresa-provider";
 import { AppShell } from "@/components/shell/app-shell";
 import { MODO_DEMO } from "@/lib/demo/modo";
 import { crearDatosDemo, EMAIL_DEMO, USUARIO_ID } from "@/lib/demo/datos";

@@ -15,12 +15,8 @@ export type PerfilFiscal = {
   estimacion_irpf: "directa_simplificada" | "directa_normal"; regimen_iva: "general" | "recargo_equivalencia" | "simplificado" | "exento";
   gastos_dificil_justificacion: boolean;
 } | null;
-/** Rol en la empresa. «asesor» solo lee y exporta (migraciones 0011, 0012 y 0014: lo impone la BD con RLS). */
-export type Rol = "owner" | "admin" | "member" | "asesor";
-export const ROLES: readonly Rol[] = ["owner", "admin", "member", "asesor"];
-export const esRol = (v: unknown): v is Rol => typeof v === "string" && (ROLES as readonly string[]).includes(v);
-/** La interfaz oculta las acciones de escritura al asesor (la BD las rechazaría igualmente). */
-export const puedeEscribir = (rol: Rol): boolean => rol !== "asesor";
+export { ROLES, esRol, puedeEscribir, type Rol } from "@/lib/roles";
+import type { Rol } from "@/lib/roles";
 export type Contexto = { userId: string; email: string; rol: Rol; empresa: Empresa; perfil: PerfilFiscal };
 
 const Ctx = React.createContext<(Contexto & { recargar: () => Promise<void> }) | null>(null);
