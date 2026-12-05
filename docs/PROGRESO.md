@@ -89,3 +89,9 @@
   - 0018: el tope de 3.000 € se comprueba después de recalcular y sobre el importe IVA incluido; el NIF vacío ya no bloquea las simplificadas; parche de una sola línea, independiente de CRLF; se añade 0016 a los prerrequisitos.
   - Editor: «Cliente» opcional en las simplificadas, avisos fuera del `<label>` con buen contraste, aviso de la rectificación por sustitución.
   - Recurrencias: selector sin ocupar todo el ancho, nota visible, «Quitar» con confirmación, carga por botón, `role="alert"`.
+- **05-12, OK de David («ok a todo menos a lo visual»):**
+  - Migraciones 0011→0021 APLICADAS en Supabase (0021: revoca a anon los ayudantes de permisos).
+  - `CRON_SECRET` añadida en Netlify.
+  - Commit d948074 subido a main (deploy automático).
+  - El estilo cristal pendiente (globals.css y HazLaser) se ha REVERTIDO y queda como estaba; copia en el scratchpad de la sesión.
+  - Sin Resend/SMTP configurado: el email usa el respaldo mailto.
