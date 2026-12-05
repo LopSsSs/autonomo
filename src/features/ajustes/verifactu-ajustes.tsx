@@ -213,9 +213,22 @@ export function AjustesVerifactu() {
       return;
     }
     setSubiendoCert(true);
+    // Se lee el archivo a memoria antes de enviarlo: si el navegador lo sube directamente desde el disco y el archivo
+    // cambia o no está descargado (p. ej. OneDrive «solo en la nube»), Chrome corta el envío y fetch falla sin respuesta.
+    let datos: Blob;
+    try {
+      datos = new Blob([await archivo.arrayBuffer()], { type: "application/x-pkcs12" });
+    } catch {
+      setErrorCert(
+        "No se pudo leer el archivo del certificado. Si está en OneDrive u otra carpeta sincronizada, cópialo primero al Escritorio y vuelve a seleccionarlo.",
+      );
+      setPassword("");
+      setSubiendoCert(false);
+      return;
+    }
     const fd = new FormData();
     fd.append("empresa_id", empresa.id);
-    fd.append("archivo", archivo);
+    fd.append("archivo", datos, archivo.name);
     fd.append("password", password);
     setPassword("");
     try {
@@ -225,7 +238,9 @@ export function AjustesVerifactu() {
         error?: string;
         aviso?: string | null;
       };
-      if (!r.ok || json.error) {
+      if (r.redirected && new URL(r.url).pathname === "/login") {
+        setErrorCert("Tu sesión ha caducado. Vuelve a iniciar sesión y sube el certificado de nuevo.");
+      } else if (!r.ok || json.error) {
         setErrorCert(json.error ?? "No se pudo guardar el certificado.");
       } else {
         setOkCert("Certificado guardado correctamente.");
@@ -235,7 +250,9 @@ export function AjustesVerifactu() {
         await cargarCert();
       }
     } catch {
-      setErrorCert("Error de conexión al subir el certificado.");
+      setErrorCert(
+        "Error de conexión al subir el certificado. Comprueba tu conexión; si el archivo está en OneDrive, cópialo al Escritorio y selecciónalo desde ahí.",
+      );
     } finally {
       setPassword("");
       setSubiendoCert(false);
