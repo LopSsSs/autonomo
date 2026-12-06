@@ -13,8 +13,12 @@ Versión del sistema informático: **Autonomo 1.0.0** (IdSistemaInformatico `AU`
   `SistemaFacturacion.wsdl`.
 - «Especificaciones de la huella o hash de los registros» v0.1.2.
 - «Descripción de los servicios web» v1.0.3 (control de flujo, duplicados, subsanación, anulación).
-- RD 1007/2023, RD 254/2025, Orden HAC/1177/2024, RDL 15/2025 (fechas de obligación: 1-1-2027 sociedades,
-  1-7-2027 resto). Se han publicado en prensa aplazamientos posteriores **no confirmados aquí**: verificar en el BOE.
+- RD 1007/2023, RD 254/2025, Orden HAC/1177/2024, RDL 15/2025 (fechas de obligación vigentes hasta entonces: 1-1-2027
+  sociedades, 1-7-2027 resto). El RDL 43/2026 (BOE 25-11-2026, DF 1.ª) modifica la DF 4.ª del RD 1007/2023 para que la fecha
+  límite coincida con el último plazo del RD 238/2026; la prensa especializada lo sitúa en el **6-10-2028**. El texto operativo
+  de esa disposición NO se ha podido leer literalmente aquí y el RDL estaba pendiente de convalidación el 6-12-2026:
+  **verificar en el BOE antes de fiarse de cualquier fecha**. Esta app ya emite en VERI*FACTU; el aplazamiento solo
+  retrasa la obligación, no la prohíbe.
 
 ## 2. Arquitectura
 

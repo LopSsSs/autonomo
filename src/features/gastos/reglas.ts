@@ -1,6 +1,6 @@
 /**
- * Reglas de negocio del formulario de gastos (puras, sin red ni DOM). La base de datos las impone de todos
- * modos (trigger `trg_gasto_reglas`); aquí se anticipan para avisar al usuario antes de guardar.
+ * Reglas de negocio del formulario de gastos (puras, sin red ni DOM). La base de datos impone las básicas
+ * (trigger `trg_gasto_reglas`); aquí se anticipan y se añaden avisos fiscales antes de guardar.
  */
 import { UMBRAL_BIEN_INVERSION } from "@/lib/fiscal/amortizacion";
 import { normalizarNif, validarNif } from "@/lib/nif";
@@ -122,6 +122,20 @@ export function evaluarBorrador(b: BorradorGasto, hoyISO: string): Evaluacion {
   }
   if (b.metodo_pago === "efectivo" && t.total < LIMITE_EFECTIVO && t.total >= 600) {
     avisos.push("Pago en efectivo: recuerda que el límite legal es de menos de 1.000 € por operación.");
+  }
+  if (b.categoria === "dietas") {
+    avisos.push(
+      "Dietas (art. 30.2.5.ª c LIRPF y art. 9 RIRPF): solo es deducible la manutención en establecimientos de restauración y hostelería, pagada con medio electrónico, en un desplazamiento distinto de tu municipio, hasta 26,67 €/día en España (53,34 € con pernocta) y 48,08 €/91,35 € en el extranjero. El exceso y los pagos en efectivo no son deducibles.",
+    );
+    if (b.metodo_pago === "efectivo") avisos.push("Dieta pagada en efectivo: NO es deducible (exige pago con tarjeta u otro medio electrónico).");
+  }
+  if (b.categoria === "kilometraje") {
+    avisos.push(
+      "Kilometraje: un autónomo titular NO puede deducir una tarifa por km (los 0,26 €/km son para trabajadores). Se deducen los gastos reales del vehículo afecto (combustible, seguro, amortización…) con el porcentaje de afectación que puedas probar.",
+    );
+  }
+  if (b.metodo_pago === "efectivo" && t.total >= LIMITE_EFECTIVO) {
+    avisos.push("Los pagos en efectivo de 1.000 € o más se sancionan con el 25 % del importe pagado en efectivo (art. 7 Ley 7/2012) y pueden dejar el gasto sin deducción: confírmalo con tu gestoría.");
   }
   return { errores, avisos };
 }
