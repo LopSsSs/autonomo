@@ -44,6 +44,8 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
   const [horarioLaboral, setHorarioLaboral] = React.useState(true);
   const [topeHoraTexto, setTopeHoraTexto] = React.useState("200");
   const [permiteReenvio, setPermiteReenvio] = React.useState(false);
+  // Cuántos correos enviar en esta campaña (null = todos los elegibles).
+  const [cantidad, setCantidad] = React.useState<number | null>(null);
 
   const [cargandoDatos, setCargandoDatos] = React.useState(false);
   const [contactos, setContactos] = React.useState<ContactoCampana[]>([]);
@@ -66,6 +68,7 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
     setHorarioLaboral(true);
     setTopeHoraTexto("200");
     setPermiteReenvio(false);
+    setCantidad(null);
     setGuardando(false);
     setProgreso(null);
     setError(null);
@@ -141,8 +144,13 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
     return { elegibles, excluidosBaja, excluidosYaEnviado };
   }, [contactos, bajas, yaEnviados, permiteReenvio]);
 
+  // Destinatarios que de verdad entran en esta campaña: los primeros «cantidad» de la lista (o todos).
+  const totalElegibles = seleccion.elegibles.length;
+  const aEnviar = Math.max(0, Math.min(cantidad ?? totalElegibles, totalElegibles));
+  const elegidos = React.useMemo(() => seleccion.elegibles.slice(0, aEnviar), [seleccion.elegibles, aEnviar]);
+
   const vistasPrevias = React.useMemo(() => {
-    return seleccion.elegibles.slice(0, 3).map((c) => {
+    return elegidos.slice(0, 3).map((c) => {
       try {
         const res = renderizar({ asunto, cuerpo }, { nombre: c.nombre, empresa: c.empresa_nombre });
         return { contacto: c, ok: true as const, asunto: res.asunto, cuerpo: res.cuerpo };
@@ -150,7 +158,7 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
         return { contacto: c, ok: false as const, error: errMsg(e) };
       }
     });
-  }, [seleccion.elegibles, asunto, cuerpo]);
+  }, [elegidos, asunto, cuerpo]);
 
   const puedeCrear =
     puedeEscribir &&
@@ -160,7 +168,7 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
     nombre.trim().length <= 120 &&
     errorPlantilla === null &&
     topeHora !== null &&
-    seleccion.elegibles.length > 0 &&
+    elegidos.length > 0 &&
     (modo === "simulacion" || confirmarReal);
 
   const crearCampana = async (ev: React.FormEvent) => {
@@ -183,7 +191,7 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
       }[] = [];
       let saltados = 0;
 
-      seleccion.elegibles.forEach((c, indice) => {
+      elegidos.forEach((c, indice) => {
         try {
           const r = renderizar(plantillaBase, { nombre: c.nombre, empresa: c.empresa_nombre });
           const asuntoOk = r.asunto.trim();
@@ -279,7 +287,7 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
             disabled={!puedeCrear}
             onClick={(e) => void crearCampana(e)}
           >
-            Crear borrador ({seleccion.elegibles.length})
+            Crear borrador ({elegidos.length})
           </Button>
         </>
       }
@@ -355,14 +363,16 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
               <option value="real">Real (envía correos de verdad)</option>
             </Select>
           </Field>
-          <Field label="Tope por hora (1-200)" error={topeHora === null ? "Debe ser un entero entre 1 y 200." : null}>
-            <Input
-              type="number"
+          <Field label={`Tope por hora: ${topeHora ?? 200} correos`} error={topeHora === null ? "Debe ser un entero entre 1 y 200." : null}>
+            <input
+              type="range"
               min={1}
               max={200}
               step={1}
-              value={topeHoraTexto}
+              value={topeHora ?? 200}
               onChange={(e) => setTopeHoraTexto(e.target.value)}
+              aria-label="Tope de correos por hora"
+              className="h-9 w-full cursor-pointer accent-orange-500"
             />
           </Field>
           <div className="flex flex-col justify-center gap-2 pt-2 text-sm sm:pt-5">
@@ -385,6 +395,30 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
               <span>Permitir reenvío</span>
             </label>
           </div>
+          {totalElegibles > 0 && (
+            <div className="sm:col-span-3">
+              <div className="mb-1 flex items-center justify-between gap-3 text-sm">
+                <span className="font-medium">Correos a enviar en esta campaña</span>
+                <span className="num font-semibold text-orange-200">
+                  {aEnviar} de {totalElegibles}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={Math.max(1, totalElegibles)}
+                step={1}
+                value={Math.max(1, aEnviar)}
+                disabled={totalElegibles <= 1}
+                onChange={(e) => setCantidad(Number(e.target.value))}
+                aria-label="Cantidad de correos a enviar en esta campaña"
+                className="h-9 w-full cursor-pointer accent-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Se envían los primeros de la lista, por orden. Los que queden fuera no se tocan y podrás usarlos en otra campaña.
+              </p>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground sm:col-span-3">
             Horario laboral (Europe/Madrid): lunes a viernes, de 9:00 a 14:00 y de 16:00 a 19:30. Se crea en estado borrador y siempre empezará por los 10 primeros para tu revisión.
           </p>
