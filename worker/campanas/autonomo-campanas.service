@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 User=campanas
 WorkingDirectory=/opt/autonomo/worker/campanas
-ExecStart=/usr/bin/npm start --silent
+ExecStart=/usr/bin/env npm start --silent
 Restart=on-failure
 RestartSec=30
 # Al parar, espera a que termine el envío en curso.
