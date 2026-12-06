@@ -16,6 +16,8 @@ export {
   ESCALA_AUTONOMICA_SUPLETORIA,
   MINIMO_PERSONAL,
   DIFICIL_JUSTIFICACION_MAX,
+  parametrosDificilJustificacion,
+  minoracion130,
   DIFICIL_JUSTIFICACION_PCT,
   REGLA_70_PCT,
 } from "./irpf";

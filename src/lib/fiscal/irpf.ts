@@ -15,9 +15,33 @@ import { aCentimos, anioDe, deCentimos, hastaTrimestre } from "./util";
 
 /* ======================= Constantes ======================= */
 
-/** Gastos de difícil justificación (estimación directa simplificada): 5 % del rendimiento previo, máx. 2.000 €/año. */
+/** Gastos de difícil justificación (estimación directa simplificada): 5 % del rendimiento previo, máx. 2.000 €/año (art. 30 RIRPF). */
 export const DIFICIL_JUSTIFICACION_PCT = 5;
 export const DIFICIL_JUSTIFICACION_MAX = 2000;
+
+/**
+ * Porcentaje y tope de los gastos de difícil justificación por ejercicio.
+ * El RDL 43/2026 (BOE 25-nov-2026, art. 2.Dos, DA 67.ª LIRPF) suma 5 puntos al porcentaje y fija un tope de 3.000 € SOLO para el
+ * ejercicio 2026 (10 % / 3.000 €). Para los demás años rige el 5 % / 2.000 € salvo que se prorrogue: revisar cada año.
+ */
+export function parametrosDificilJustificacion(anio: number): { pct: number; max: number } {
+  if (anio === 2026) return { pct: DIFICIL_JUSTIFICACION_PCT + 5, max: 3000 };
+  return { pct: DIFICIL_JUSTIFICACION_PCT, max: DIFICIL_JUSTIFICACION_MAX };
+}
+
+/**
+ * Minoración del pago fraccionado por rendimientos netos bajos (casilla 13 del modelo 130, art. 110.3.c RIRPF), por trimestre:
+ * rendimiento neto de actividades económicas del año anterior ≤ 9.000 € → 100 € · ≤ 10.000 € → 75 € · ≤ 11.000 € → 50 € · ≤ 12.000 € → 25 €.
+ */
+export function minoracion130(rendimientoNetoAnioAnterior: number | null | undefined): number {
+  if (rendimientoNetoAnioAnterior === null || rendimientoNetoAnioAnterior === undefined) return 0;
+  const c = aCentimos(rendimientoNetoAnioAnterior);
+  if (c <= 900000) return 100;
+  if (c <= 1000000) return 75;
+  if (c <= 1100000) return 50;
+  if (c <= 1200000) return 25;
+  return 0;
+}
 /** Tipo del pago fraccionado del modelo 130. */
 export const PAGO_FRACCIONADO_PCT = 20;
 /** Umbral de la regla del 70 %. */
@@ -160,16 +184,16 @@ export function regla70Ejercicio(facturas: FacturaEmitida[], anio: number): { an
 
 /* ======================= Modelo 130 ======================= */
 
-function dificilJustificacion(previoCent: number, activo: boolean): number {
+function dificilJustificacion(previoCent: number, activo: boolean, anio: number): number {
   if (!activo || previoCent <= 0) return 0;
-  const cinco = Math.round((previoCent * DIFICIL_JUSTIFICACION_PCT) / 100);
-  return Math.min(cinco, DIFICIL_JUSTIFICACION_MAX * 100);
+  const { pct, max } = parametrosDificilJustificacion(anio);
+  return Math.min(Math.round((previoCent * pct) / 100), max * 100);
 }
 
 /**
  * MODELO 130 (pago fraccionado, estimación directa), siempre ACUMULADO desde el 1 de enero:
  *   previo   = ingresos − gastos − cuota RETA − amortizaciones
- *   difícil  = 5 % × previo (máx. 2.000 €) si se opta y previo > 0
+ *   difícil  = 5 % × previo (máx. 2.000 €; 10 % y 3.000 € en 2026 por el RDL 43/2026) si se opta y previo > 0
  *   neto     = previo − difícil
  *   cuota    = 20 % × neto (0 si neto ≤ 0)
  *   resultado = cuota − retenciones soportadas − pagos de trimestres anteriores
@@ -180,14 +204,26 @@ export function modelo130(e: Entrada130): Modelo130 {
   const ingresos = aCentimos(e.ingresos);
   const gastosTot = aCentimos(e.gastos) + aCentimos(e.cuotaRETA) + aCentimos(e.amortizaciones);
   const previo = ingresos - gastosTot;
-  const dificil = dificilJustificacion(previo, e.dificilJustificacion);
+  const dificil = dificilJustificacion(previo, e.dificilJustificacion, e.anio);
   const neto = previo - dificil;
   const cuota20 = neto > 0 ? Math.round((neto * PAGO_FRACCIONADO_PCT) / 100) : 0;
   const bruto = cuota20 - aCentimos(e.retencionesSoportadas) - aCentimos(e.pagosPrevios);
   const teorico = Math.max(0, bruto);
   const exento = e.regla70?.exento === true;
+  const minor = aCentimos(minoracion130(e.rendimientoNetoAnioAnterior));
+  const aPagar = Math.max(0, teorico - minor);
   const avisos: string[] = [];
-
+  if (e.rendimientoNetoAnioAnterior === undefined && !exento) {
+    avisos.push(
+      "No se ha indicado el rendimiento neto del año anterior: si fue de 12.000 € o menos tienes una minoración de 100/75/50/25 € en cada pago fraccionado (casilla 13). Indícalo para aplicarla.",
+    );
+  }
+  if (minor > 0 && !exento) avisos.push(`Minoración de ${deCentimos(minor)} € aplicada por rendimientos netos del año anterior de 12.000 € o menos (casilla 13).`);
+  if (e.anio >= 2027) {
+    avisos.push(
+      "Desde 2027 el RDL 43/2026 cambia el pago fraccionado (19 % si la cifra de negocios es inferior a 250.000 €, exoneración por devolución en la renta y cálculo alternativo): este cálculo aún usa el 20 %. Confírmalo con tu gestoría.",
+    );
+  }
   if (exento) {
     avisos.push(
       `Exento de presentar el modelo 130: el ${e.regla70?.porcentaje.toLocaleString("es-ES")} % de tus ingresos profesionales del año anterior llevó retención (regla del 70 %).`,
@@ -200,8 +236,8 @@ export function modelo130(e: Entrada130): Modelo130 {
   }
   if (neto <= 0) avisos.push("El rendimiento neto acumulado es negativo o cero: no hay pago fraccionado.");
   if (bruto < 0) avisos.push("Las retenciones y pagos previos superan el 20 %: resultado 0 y el exceso se arrastra.");
-  if (e.dificilJustificacion && dificil >= DIFICIL_JUSTIFICACION_MAX * 100) {
-    avisos.push("Gastos de difícil justificación limitados al máximo de 2.000 €.");
+  if (e.dificilJustificacion && dificil >= parametrosDificilJustificacion(e.anio).max * 100) {
+    avisos.push(`Gastos de difícil justificación limitados al máximo de ${parametrosDificilJustificacion(e.anio).max.toLocaleString("es-ES")} €.`);
   }
 
   return {
@@ -217,7 +253,8 @@ export function modelo130(e: Entrada130): Modelo130 {
     pagosPrevios: r2(e.pagosPrevios),
     resultadoBruto: deCentimos(bruto),
     aIngresarTeorico: deCentimos(teorico),
-    aIngresar: exento ? 0 : deCentimos(teorico),
+    minoracion: deCentimos(exento ? 0 : Math.min(minor, teorico)),
+    aIngresar: exento ? 0 : deCentimos(aPagar),
     arrastre: bruto < 0 ? deCentimos(-bruto) : 0,
     exentoRegla70: exento,
     avisos,
@@ -250,7 +287,7 @@ export function modelo100(e: Entrada100): Modelo100 {
   const ingresos = aCentimos(e.ingresos);
   const gastosTot = aCentimos(e.gastos) + aCentimos(e.cuotaRETA) + aCentimos(e.amortizaciones);
   const previo = ingresos - gastosTot;
-  const dificil = dificilJustificacion(previo, e.dificilJustificacion);
+  const dificil = dificilJustificacion(previo, e.dificilJustificacion, e.anio);
   const neto = previo - dificil;
   const reducciones = aCentimos(Math.max(0, e.otrasReducciones ?? 0));
   const baseLiq = Math.max(0, neto - reducciones);

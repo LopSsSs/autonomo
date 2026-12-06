@@ -97,6 +97,8 @@ export interface OpcionesCalculo {
   pagosPrevios130?: number | null;
   /** Saldo negativo del 4T de IVA: pedir la devolución (por defecto) o dejarlo a compensar el año siguiente. */
   saldo4T?: "devolver" | "compensar";
+  /** Rendimiento neto de actividades económicas del año anterior (de tu IRPF) para la minoración del 130. */
+  rendimientoNetoAnioAnterior?: number | null;
 }
 
 const TRIMESTRES: Trimestre[] = [1, 2, 3, 4];
@@ -164,13 +166,17 @@ export function calcularFiscal(
       pagosPrevios: pagos,
       dificilJustificacion: dificil,
       regla70: r70.anterior,
+      rendimientoNetoAnioAnterior: opciones.rendimientoNetoAnioAnterior,
     });
 
   let m130: Modelo130 | null = null;
   let pagosPrevios130 = 0;
   let pagadoAnio = 0;
   if (perfil.autonomo) {
+    // `acumulado` = casilla 05 del 130 (pagos positivos de trimestres anteriores ANTES de la minoración de la casilla 13,
+    // que se aplica de nuevo en cada trimestre); `pagado` = lo realmente ingresado, para el modelo 100.
     let acumulado = 0;
+    let pagado = 0;
     for (const t of TRIMESTRES) {
       const usar = t === trimestre && opciones.pagosPrevios130 != null ? opciones.pagosPrevios130 : acumulado;
       const m = construir130(t, usar);
@@ -178,9 +184,10 @@ export function calcularFiscal(
         m130 = m;
         pagosPrevios130 = usar;
       }
-      acumulado = deCentimos(aCentimos(acumulado) + aCentimos(m.aIngresar));
+      acumulado = deCentimos(aCentimos(acumulado) + (m.exentoRegla70 ? 0 : aCentimos(m.aIngresarTeorico)));
+      pagado = deCentimos(aCentimos(pagado) + aCentimos(m.aIngresar));
     }
-    pagadoAnio = acumulado;
+    pagadoAnio = pagado;
   }
 
   /* ---- Modelo 100 (previsión anual) ---- */

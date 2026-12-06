@@ -40,28 +40,28 @@ describe("cuota de autónomo (RETA)", () => {
 describe("cadena de pagos fraccionados del 130", () => {
   it("1T con retenciones superiores al 20 %: no se ingresa nada", () => {
     const r = calcularFiscal(datosBase(), perfil, 2026, 1);
-    // previo = 10.000 − 2.000 − 900 = 7.100 · difícil 355 · neto 6.745 · 20 % = 1.349 < retenciones 1.500
-    expect(r.modelo130).toMatchObject({ rendimientoPrevio: 7100, dificilJustificacion: 355, cuota20: 1349, aIngresar: 0, arrastre: 151 });
+    // previo = 10.000 − 2.000 − 900 = 7.100 · difícil 710 (10 % en 2026) · neto 6.390 · 20 % = 1.278 < retenciones 1.500
+    expect(r.modelo130).toMatchObject({ rendimientoPrevio: 7100, dificilJustificacion: 710, cuota20: 1278, aIngresar: 0, arrastre: 222 });
     expect(r.origenRETA).toBe("perfil");
   });
 
   it("2T: acumulado desde enero y pagos previos del 1T", () => {
     const r = calcularFiscal(datosBase(), perfil, 2026, 2);
-    // previo = 15.000 − 2.000 − 1.800 = 11.200 · difícil 560 · neto 10.640 · 20 % = 2.128 · − 1.500
-    expect(r.modelo130).toMatchObject({ rendimientoPrevio: 11200, cuota20: 2128, pagosPrevios: 0, aIngresar: 628 });
+    // previo = 15.000 − 2.000 − 1.800 = 11.200 · difícil 1.120 · neto 10.080 · 20 % = 2.016 · − 1.500
+    expect(r.modelo130).toMatchObject({ rendimientoPrevio: 11200, cuota20: 2016, pagosPrevios: 0, aIngresar: 516 });
     expect(r.pagosPrevios130).toBe(0);
   });
 
   it("3T: resta lo ingresado en el 2T", () => {
     const r = calcularFiscal(datosBase(), perfil, 2026, 3);
-    expect(r.pagosPrevios130).toBe(628);
-    // 20 % de (15.000 − 2.000 − 2.700 − 5 %) = 1.957 − 1.500 − 628 < 0
-    expect(r.modelo130).toMatchObject({ cuota20: 1957, aIngresar: 0 });
+    expect(r.pagosPrevios130).toBe(516);
+    // 20 % de (15.000 − 2.000 − 2.700 − 10 %) = 1.854 − 1.500 − 516 < 0
+    expect(r.modelo130).toMatchObject({ cuota20: 1854, aIngresar: 0 });
   });
 
   it("permite sustituir los pagos previos por la cifra real ingresada", () => {
     const r = calcularFiscal(datosBase(), perfil, 2026, 2, { pagosPrevios130: 100 });
-    expect(r.modelo130).toMatchObject({ pagosPrevios: 100, aIngresar: 528 });
+    expect(r.modelo130).toMatchObject({ pagosPrevios: 100, aIngresar: 416 });
     expect(r.pagosPrevios130).toBe(100);
   });
 
@@ -70,7 +70,7 @@ describe("cadena de pagos fraccionados del 130", () => {
     datos.facturas.push(factura("2025-06-01", [linea(1000, 21, { irpf_pct: 15, retencion: 150 })]));
     const r = calcularFiscal(datos, perfil, 2026, 2);
     expect(r.regla70.anterior).toMatchObject({ exento: true, porcentaje: 100 });
-    expect(r.modelo130).toMatchObject({ exentoRegla70: true, aIngresar: 0, aIngresarTeorico: 628 });
+    expect(r.modelo130).toMatchObject({ exentoRegla70: true, aIngresar: 0, aIngresarTeorico: 516 });
     expect(calcularFiscal(datos, perfil, 2026, 3).pagosPrevios130).toBe(0);
   });
 
@@ -82,7 +82,7 @@ describe("cadena de pagos fraccionados del 130", () => {
     );
     const r = calcularFiscal(datos, perfil, 2026, 2);
     expect(r.regla70.anterior).toMatchObject({ exento: false, porcentaje: 69.9 });
-    expect(r.modelo130?.aIngresar).toBe(628);
+    expect(r.modelo130?.aIngresar).toBe(516);
   });
 
   it("sin difícil justificación (directa normal) no se aplica el 5 %", () => {
@@ -137,7 +137,7 @@ describe("modelos que dependen del tipo de contribuyente", () => {
 
   it("la Renta usa los pagos fraccionados de los cuatro trimestres", () => {
     const r = calcularFiscal(datosBase(), perfil, 2026, 1);
-    expect(r.modelo100?.pagosFraccionados).toBe(628);
+    expect(r.modelo100?.pagosFraccionados).toBe(516);
     expect(r.modelo100?.retenciones).toBe(1500);
   });
 

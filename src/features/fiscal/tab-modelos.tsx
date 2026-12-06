@@ -1,10 +1,15 @@
 "use client";
 import * as React from "react";
 import { Badge, Button, EmptyState, Field, Input } from "@/components/glass";
-import type { DesgloseIVA, Modelo347, Operacion347 } from "@/lib/fiscal";
+import { parametrosDificilJustificacion, type DesgloseIVA, type Modelo347, type Operacion347 } from "@/lib/fiscal";
 import { eur, num2 } from "@/lib/utils";
 import { Aviso, Bloque, Linea, pct, Progreso, Resultado, Tabla, Td, Th } from "./comun";
 import type { OrigenRETA, ResultadoFiscal } from "./calculos";
+
+function etiquetaDificil(anio: number): string {
+  const p = parametrosDificilJustificacion(anio);
+  return `${p.pct} %, máx. ${p.max.toLocaleString("es-ES")} €`;
+}
 
 const TIPO_IVA = (t: number) => `${t} %`;
 
@@ -124,7 +129,7 @@ export function Tab130({ r, pagosManual, onPagosManual }: { r: ResultadoFiscal; 
         <Linea etiqueta="Cuota de autónomo (Seguridad Social)" valor={eur(-r.cuotaRETA)} nota={TEXTO_RETA[r.origenRETA]} />
         <Linea etiqueta="Amortizaciones" valor={eur(-r.amortizaciones)} />
         <Linea etiqueta="Rendimiento previo" valor={eur(m.rendimientoPrevio)} fuerte />
-        <Linea etiqueta="Gastos de difícil justificación (5 %, máx. 2.000 €)" valor={eur(-m.dificilJustificacion)} />
+        <Linea etiqueta={`Gastos de difícil justificación (${etiquetaDificil(m.anio)})`} valor={eur(-m.dificilJustificacion)} />
         <Linea etiqueta="Rendimiento neto" valor={eur(m.rendimientoNeto)} fuerte />
         <Linea etiqueta="20 % del rendimiento neto" valor={eur(m.cuota20)} />
         <Linea etiqueta="Retenciones soportadas en el año" valor={eur(-m.retencionesSoportadas)} />
@@ -309,7 +314,7 @@ export function Tab100({ r }: { r: ResultadoFiscal }) {
         <Linea etiqueta="Ingresos" valor={eur(m.ingresos)} />
         <Linea etiqueta="Gastos, cuota de autónomo y amortizaciones" valor={eur(-m.gastosTotales)} />
         <Linea etiqueta="Rendimiento previo" valor={eur(m.rendimientoPrevio)} fuerte />
-        <Linea etiqueta="Difícil justificación (5 %, máx. 2.000 €)" valor={eur(-m.dificilJustificacion)} />
+        <Linea etiqueta={`Difícil justificación (${etiquetaDificil(m.anio)})`} valor={eur(-m.dificilJustificacion)} />
         <Linea etiqueta="Rendimiento neto / base liquidable" valor={eur(m.baseLiquidable)} fuerte />
         <Linea etiqueta="Cuota estatal (tras mínimo personal)" valor={eur(m.cuotaEstatal)} />
         <Linea etiqueta="Cuota autonómica (escala supletoria)" valor={eur(m.cuotaAutonomica)} />

@@ -114,3 +114,23 @@ describe("plazos con festivos", () => {
     expect(ajustarInhabil("2026-12-05")).toBe("2026-12-07");
   });
 });
+
+import { minoracion130, modelo130, parametrosDificilJustificacion } from "@/lib/fiscal";
+
+describe("RDL 43/2026 y minoración del 130", () => {
+  it("difícil justificación: 10 % y 3.000 € solo en 2026", () => {
+    expect(parametrosDificilJustificacion(2026)).toEqual({ pct: 10, max: 3000 });
+    expect(parametrosDificilJustificacion(2025)).toEqual({ pct: 5, max: 2000 });
+    expect(parametrosDificilJustificacion(2027)).toEqual({ pct: 5, max: 2000 });
+  });
+  it("tramos de la casilla 13", () => {
+    expect([8999, 9000, 9000.01, 10000, 11000, 12000, 12000.01].map(minoracion130)).toEqual([100, 100, 75, 75, 50, 25, 0]);
+    expect(minoracion130(null)).toBe(0);
+  });
+  it("la minoración reduce el pago pero no por debajo de 0", () => {
+    const base = { anio: 2026, trimestre: 1 as const, ingresos: 1000, gastos: 0, cuotaRETA: 0, amortizaciones: 0, retencionesSoportadas: 0, pagosPrevios: 0, dificilJustificacion: false };
+    expect(modelo130({ ...base, rendimientoNetoAnioAnterior: 8000 }).aIngresar).toBe(100); // 200 − 100
+    expect(modelo130({ ...base, ingresos: 300, rendimientoNetoAnioAnterior: 8000 }).aIngresar).toBe(0); // 60 − 100 → 0
+    expect(modelo130({ ...base }).avisos.some((a) => a.includes("rendimiento neto del año anterior"))).toBe(true);
+  });
+});

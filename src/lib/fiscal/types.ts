@@ -169,10 +169,12 @@ export interface Entrada130 {
   amortizaciones: number;
   retencionesSoportadas: number;
   pagosPrevios: number;
-  /** Aplicar el 5 % de gastos de difícil justificación (máx. 2.000 €/año). */
+  /** Aplicar los gastos de difícil justificación (5 %, máx. 2.000 €/año; 10 % y 3.000 € en 2026). */
   dificilJustificacion: boolean;
   /** Resultado de la regla del 70 % del año anterior (si se conoce). */
   regla70?: ResultadoRegla70 | null;
+  /** Rendimiento neto de actividades económicas del año anterior (de tu IRPF): decide la minoración de la casilla 13. */
+  rendimientoNetoAnioAnterior?: number | null;
 }
 
 export interface Modelo130 {
@@ -190,6 +192,8 @@ export interface Modelo130 {
   resultadoBruto: number;
   /** Importe a ingresar teórico (≥ 0), sin tener en cuenta la exención. */
   aIngresarTeorico: number;
+  /** Minoración aplicada por rendimientos netos bajos del año anterior (casilla 13). */
+  minoracion: number;
   /** Importe a ingresar efectivo (0 si aplica la exención por regla del 70 %). */
   aIngresar: number;
   /** Exceso negativo que se arrastra (informativo). */

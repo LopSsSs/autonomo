@@ -118,7 +118,7 @@ describe("gasto deducible en IRPF", () => {
 });
 
 describe("modelo 130", () => {
-  const base = { anio: 2026, trimestre: 2 as const, ingresos: 10000, gastos: 4000, cuotaRETA: 1000, amortizaciones: 0 };
+  const base = { anio: 2025, trimestre: 2 as const, ingresos: 10000, gastos: 4000, cuotaRETA: 1000, amortizaciones: 0 };
 
   it("con retenciones y pagos previos: 20 % del neto − retenciones − pagos", () => {
     const m = modelo130({ ...base, retencionesSoportadas: 300, pagosPrevios: 200, dificilJustificacion: true });
@@ -198,7 +198,7 @@ describe("modelo 100 · previsión de la renta", () => {
 
   it("calcula cuota íntegra y resultado (a ingresar)", () => {
     const m = modelo100({
-      anio: 2026, ingresos: 30000, gastos: 10000, cuotaRETA: 3000, amortizaciones: 0,
+      anio: 2025, ingresos: 30000, gastos: 10000, cuotaRETA: 3000, amortizaciones: 0,
       dificilJustificacion: true, retenciones: 1000, pagosFraccionados: 500,
     });
     expect(m.esEstimacion).toBe(true);
@@ -214,7 +214,7 @@ describe("modelo 100 · previsión de la renta", () => {
 
   it("resultado negativo = a devolver", () => {
     const m = modelo100({
-      anio: 2026, ingresos: 30000, gastos: 10000, cuotaRETA: 3000, amortizaciones: 0,
+      anio: 2025, ingresos: 30000, gastos: 10000, cuotaRETA: 3000, amortizaciones: 0,
       dificilJustificacion: true, retenciones: 3000, pagosFraccionados: 500,
     });
     expect(m.resultado).toBe(-1301);
@@ -222,7 +222,7 @@ describe("modelo 100 · previsión de la renta", () => {
 
   it("base por debajo del mínimo personal: cuota 0", () => {
     const m = modelo100({
-      anio: 2026, ingresos: 6000, gastos: 1000, cuotaRETA: 0, amortizaciones: 0,
+      anio: 2025, ingresos: 6000, gastos: 1000, cuotaRETA: 0, amortizaciones: 0,
       dificilJustificacion: false, retenciones: 0, pagosFraccionados: 0,
     });
     expect(m.cuotaIntegra).toBe(0);
