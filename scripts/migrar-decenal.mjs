@@ -23,6 +23,7 @@ function argumento(nombre) {
   return i > 0 ? process.argv[i + 1] : undefined;
 }
 
+const COMPACTO = process.argv.includes("--compacto");
 const DIR = argumento("data");
 const EMPRESA = argumento("empresa");
 const SALIDA = argumento("salida");
@@ -97,13 +98,28 @@ if (historico.length) {
   sql.push(`insert into public.campanas (id, empresa_id, nombre, asunto, cuerpo, modo, estado, horario_laboral, iniciada_at, terminada_at, created_by)
 values (${CAMP}, ${E}, 'Histórico Decenal Envíos (importado)', ${lit(primera?.asunto || "Envío anterior", 200)}, ${lit(primera?.cuerpo || "Envío anterior importado de Decenal Envíos.", 8000)}, 'real', 'terminada', true,
         ${fechas.length ? fecha(Math.min(...fechas)) : "now()"}, ${fechas.length ? fecha(Math.max(...fechas)) : "now()"}, null) on conflict (id) do nothing;`);
+  const filasCompactas = [];
   historico.forEach((h, i) => {
     const e = email(h.email);
     if (!emailOk(e)) { cuenta.descartados++; return; }
     const p = plantillaPorId.get(h.plantillaId);
-    sql.push(`insert into public.campana_envios (campana_id, empresa_id, email, asunto, cuerpo, orden, estado, codigo, message_id, tomado_at, enviado_at) values (${CAMP}, ${E}, ${lit(e)}, ${lit(p?.asunto || "Envío anterior", 200)}, ${lit(p?.cuerpo || "Envío anterior importado de Decenal Envíos.", 8000)}, ${i}, 'enviado', '250', ${lit(h.messageId, 300)}, ${fecha(h.fecha)}, ${fecha(h.fecha)}) on conflict (campana_id, email) do nothing;`);
+    if (COMPACTO) {
+      // Sin repetir el cuerpo (la base lo toma de la plantilla) y sin Message-ID: las respuestas se casan por el correo del remitente.
+      filasCompactas.push(`(${lit(e)}, ${lit(p ? h.plantillaId : "-")}, ${i}, ${fecha(h.fecha)})`);
+    } else {
+      sql.push(`insert into public.campana_envios (campana_id, empresa_id, email, asunto, cuerpo, orden, estado, codigo, message_id, tomado_at, enviado_at) values (${CAMP}, ${E}, ${lit(e)}, ${lit(p?.asunto || "Envío anterior", 200)}, ${lit(p?.cuerpo || "Envío anterior importado de Decenal Envíos.", 8000)}, ${i}, 'enviado', '250', ${lit(h.messageId, 300)}, ${fecha(h.fecha)}, ${fecha(h.fecha)}) on conflict (campana_id, email) do nothing;`);
+    }
     cuenta.envios++;
   });
+  for (let i = 0; i < filasCompactas.length; i += 150) {
+    sql.push(`insert into public.campana_envios (campana_id, empresa_id, email, asunto, cuerpo, orden, estado, codigo, message_id, tomado_at, enviado_at)
+select ${CAMP}, ${E}, v.email, coalesce(p.asunto, 'Envío anterior'), coalesce(p.cuerpo, 'Envío anterior importado de Decenal Envíos.'), v.orden, 'enviado', '250', null, v.f, v.f
+from (values
+${filasCompactas.slice(i, i + 150).join(",\n")}
+) as v(email, pid, orden, f)
+left join public.campana_plantillas p on p.id = md5(${E}::text || ':decenal-plantilla:' || v.pid)::uuid
+on conflict (campana_id, email) do nothing;`);
+  }
 }
 
 const ESTADO = { enviada: "contestada", respondida_fuera: "contestada", descartada: "descartada", sin_respuesta: "descartada" };
