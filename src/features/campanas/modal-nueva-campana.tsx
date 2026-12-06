@@ -42,7 +42,7 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
   const [modo, setModo] = React.useState<ModoCampana>("simulacion");
   const [confirmarReal, setConfirmarReal] = React.useState(false);
   const [horarioLaboral, setHorarioLaboral] = React.useState(true);
-  const [topeHoraTexto, setTopeHoraTexto] = React.useState("200");
+  const [topeHoraTexto, setTopeHoraTexto] = React.useState("500");
   const [permiteReenvio, setPermiteReenvio] = React.useState(false);
   // Cuántos correos enviar en esta campaña (null = todos los elegibles).
   const [cantidad, setCantidad] = React.useState<number | null>(null);
@@ -66,7 +66,7 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
     setModo("simulacion");
     setConfirmarReal(false);
     setHorarioLaboral(true);
-    setTopeHoraTexto("200");
+    setTopeHoraTexto("500");
     setPermiteReenvio(false);
     setCantidad(null);
     setGuardando(false);
@@ -119,7 +119,7 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
 
   const topeHora = React.useMemo(() => {
     const n = Number(topeHoraTexto);
-    if (!Number.isInteger(n) || n < 1 || n > 200) return null;
+    if (!Number.isInteger(n) || n < 1 || n > 500) return null;
     return n;
   }, [topeHoraTexto]);
 
@@ -363,13 +363,13 @@ export function ModalNuevaCampana({ abierto, onCerrar, plantillas, onCreada }: P
               <option value="real">Real (envía correos de verdad)</option>
             </Select>
           </Field>
-          <Field label={`Tope por hora: ${topeHora ?? 200} correos`} error={topeHora === null ? "Debe ser un entero entre 1 y 200." : null}>
+          <Field label={`Tope por hora: ${topeHora ?? 500} correos`} error={topeHora === null ? "Debe ser un entero entre 1 y 500." : null}>
             <input
               type="range"
               min={1}
-              max={200}
+              max={500}
               step={1}
-              value={topeHora ?? 200}
+              value={topeHora ?? 500}
               onChange={(e) => setTopeHoraTexto(e.target.value)}
               aria-label="Tope de correos por hora"
               className="h-9 w-full cursor-pointer accent-orange-500"

@@ -3,7 +3,7 @@
 Proceso que corre 24 h en el servidor (Hetzner) y hace el trabajo de la pestaña **Campañas**:
 
 - **Envía la cola** de cada campaña: Gate de 10 (se para a esperar tu revisión), pausa aleatoria de 12-18 s,
-  tope por hora (máx. 200), horario laboral de Madrid, nunca a bajas ni a quien ya recibió un envío real.
+  tope por hora (máx. 500, ajustable por campaña), horario laboral de Madrid, nunca a bajas ni a quien ya recibió un envío real.
 - **Lee el buzón** cada 10 min (solo lectura): guarda las respuestas de contactos de la campaña, registra las bajas
   («BAJA» o detectadas por la IA con remitente verificado) y aprende de tus contestaciones a mano (anonimizadas).
 - **Propone respuestas** con Gemini cuando las pides en la app y **envía las que apruebas** (8:30-21:00, máx. 20/h).

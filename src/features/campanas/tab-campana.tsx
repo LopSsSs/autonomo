@@ -90,6 +90,8 @@ export function TabCampana({
   const [ocupadoAccion, setOcupadoAccion] = React.useState<AccionCampana | null>(null);
   const [ocupadoEnvioId, setOcupadoEnvioId] = React.useState<string | null>(null);
   const [confirmarDetener, setConfirmarDetener] = React.useState(false);
+  // Tope por hora mientras se arrastra la barra (null = el guardado en la campaña).
+  const [topeEdit, setTopeEdit] = React.useState<number | null>(null);
   const [ahora, setAhora] = React.useState<Date>(() => new Date());
 
   const enVueloRef = React.useRef(false);
@@ -198,6 +200,24 @@ export function TabCampana({
     return plantillas.find((p) => p.id === campana.plantilla_id)?.nombre ?? null;
   }, [campana, plantillas]);
 
+  // Ajusta el tope de envíos por hora de la campaña (1-500); el trabajador lo aplica en el siguiente envío.
+  const guardarTope = async (valor: number) => {
+    if (!campana || !puedeEscribir || valor === campana.tope_hora) {
+      setTopeEdit(null);
+      return;
+    }
+    setError(null);
+    try {
+      const { error: errTope } = await sb.from("campanas").update({ tope_hora: valor }).eq("id", campana.id);
+      if (errTope) throw new Error(errMsg(errTope));
+      await recargar(true);
+    } catch (e: unknown) {
+      setError(errMsg(e));
+    } finally {
+      setTopeEdit(null);
+    }
+  };
+
   const lanzarAccion = async (accion: AccionCampana) => {
     if (!campana || !puedeEscribir) return;
     setOcupadoAccion(accion);
@@ -280,7 +300,7 @@ export function TabCampana({
         <Stat
           label="Enviados hoy"
           value={enviadosHoy}
-          hint={`tope ${campana?.tope_hora ?? 200}/hora`}
+          hint={`tope ${campana?.tope_hora ?? 500}/hora`}
           icon={<MailCheck className="h-4 w-4" />}
           tone="acento"
         />
@@ -614,7 +634,24 @@ export function TabCampana({
               </div>
               <ul className="space-y-1.5 text-sm text-muted-foreground">
                 <li>Pausa aleatoria de <span className="text-foreground">12-18 s</span></li>
-                <li>Máximo <span className="num text-foreground">{campana.tope_hora} por hora</span></li>
+                <li>
+                  Máximo <span className="num text-foreground">{topeEdit ?? campana.tope_hora} por hora</span>
+                  {campana.estado !== "terminada" && campana.estado !== "detenida" && puedeEscribir && (
+                    <input
+                      type="range"
+                      min={1}
+                      max={500}
+                      step={1}
+                      value={topeEdit ?? campana.tope_hora}
+                      onChange={(e) => setTopeEdit(Number(e.target.value))}
+                      onPointerUp={(e) => void guardarTope(Number(e.currentTarget.value))}
+                      onKeyUp={(e) => void guardarTope(Number(e.currentTarget.value))}
+                      onBlur={(e) => void guardarTope(Number(e.currentTarget.value))}
+                      aria-label="Ajustar el tope de correos por hora"
+                      className="mt-1 h-8 w-full cursor-pointer accent-orange-500"
+                    />
+                  )}
+                </li>
                 <li>
                   Horario:{" "}
                   <span className="text-foreground">
