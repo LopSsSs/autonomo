@@ -89,7 +89,7 @@
 
 @layer components {
   /* ---- Fondo ambiental: orbes naranja refractados por el cristal + logo ----- */
-  .app-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #09090c; }
+  .app-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #09090c; transform: translateZ(0); contain: strict; }
   .app-backdrop::before {
     content: ""; position: absolute; inset: -20%;
     background:
@@ -97,7 +97,7 @@
       radial-gradient(34% 30% at 8% 88%, rgba(234, 88, 12, 0.34), transparent 70%),
       radial-gradient(30% 26% at 55% 52%, rgba(251, 146, 60, 0.16), transparent 72%),
       radial-gradient(40% 36% at 20% 12%, rgba(120, 90, 255, 0.10), transparent 70%);
-    filter: blur(20px);
+    /* Sin filter: blur(): los degradados ya son suaves y el filtro dejaba el fondo negro al desplazar rápido. */
   }
   .app-backdrop::after {
     content: ""; position: absolute; inset: 0; opacity: .05; mix-blend-mode: overlay;
@@ -106,15 +106,17 @@
   /* Cabeza del logo como marca de agua (sustituye a la planta de la referencia). */
   .logo-marca {
     position: absolute; pointer-events: none; z-index: 0;
-    background: url("/logo.png") center / contain no-repeat;
-    opacity: .34; filter: saturate(.55) sepia(.45) hue-rotate(-14deg) blur(1.5px);
+    /* Logo reescalado con IA (4K / 8K) con el tono ya aplicado: sin filter en vivo, nítido y rápido al desplazar. */
+    background: url("/logo-fondo-4k.webp") center / contain no-repeat;
+    opacity: .34;
     -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
             mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
   }
+  @media (min-width: 1024px) and (min-resolution: 2dppx), (min-width: 1900px) { .logo-marca { background-image: url("/logo-fondo-8k.webp"); } }
   .logo-marca--fondo { right: -8%; top: 4%; width: min(52vw, 640px); aspect-ratio: 452/575; transform: rotate(7deg); }
   /* Logo grande de fondo en toda la app (fijo: no se mueve al desplazar). En escritorio se centra en la zona de contenido. */
   .logo-marca--app {
-    left: 50%; top: 52%; height: min(86vh, 880px); aspect-ratio: 452/575; translate: -50% -50%; opacity: .32;
+    left: 50%; top: 52%; height: min(86vh, 880px); aspect-ratio: 452/575; translate: -50% -50%; opacity: .32; will-change: transform;
   }
   @media (min-width: 1024px) { .logo-marca--app { left: calc(50% + 9rem); } }
   .logo-chico { width: 1.9rem; height: 2.4rem; background: url("/logo.png") center / contain no-repeat; display: inline-block; }
