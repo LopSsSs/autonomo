@@ -1,6 +1,7 @@
 /**
  * Decisiones puras del trabajador de campañas (sin red ni base de datos), para poder probarlas.
  */
+import { anonimizarEjemplo } from "../../src/lib/campanas/ejemplos";
 import { emailValido, normalizarEmail, RE_PIE_LEGAL, RE_PROHIBIDAS } from "../../src/lib/campanas/plantilla";
 
 export type ResultadoEnvio = {
@@ -135,7 +136,5 @@ export function elegirEjemplos<T extends { cliente: string }>(correo: string, ej
 
 /** Los ejemplos que aprende la IA no guardan teléfonos ni correos de otros clientes (podría repetirlos a otra persona). */
 export function anonimizar(t: string): string {
-  return String(t || "")
-    .replace(/[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[a-z]{2,}/gi, "[email]")
-    .replace(/(\+?\d[\d\s.-]{7,}\d)/g, "[teléfono]");
+  return anonimizarEjemplo(t); // misma regla que el formulario «Enséñale a contestar» de la app
 }

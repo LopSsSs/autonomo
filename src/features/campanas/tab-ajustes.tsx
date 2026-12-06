@@ -29,6 +29,7 @@ import {
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { SoloEscritura, usePuedeEscribir } from "@/components/solo-escritura";
 import { errMsg } from "@/features/panel/comun";
+import { FormEnsenarContestar } from "./ensenar-contestar";
 import {
   contarPalabras,
   cuerpoSinPie,
@@ -572,6 +573,7 @@ export function TabAjustes({ plantillas, claveRefresco, onRefrescarPlantillas, o
         <p className="mb-3 text-xs text-muted-foreground">
           Ejemplos de respuestas reales que Gemini toma como referencia de tono. Activa o desactiva los que quieras incluir.
         </p>
+        <FormEnsenarContestar onGuardado={recargar} />
 
         {ejemplos === null ? (
           <div className="grid place-items-center py-8"><Spinner /></div>
