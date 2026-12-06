@@ -75,20 +75,28 @@ export function retencionesAcumuladas(facturas: FacturaEmitida[], anio: number, 
 }
 
 /**
- * Gasto deducible en IRPF de un gasto concreto:
- *   (base + recargo + IVA no recuperable) × deducible_pct / 100
- * Es 0 si no está afecto a la actividad, si es un bien de inversión (se amortiza) o si es la
- * cuota de autónomos (se computa aparte como `cuotaRETA`). El IVA que no se puede deducir
- * (tickets, no deducible) forma parte del gasto; el autorrepercutido (ROI/ISP) se recupera.
+ * Gasto deducible en IRPF de un gasto concreto. El IVA y el IRPF tienen reglas propias, por eso hay DOS porcentajes:
+ *   · `deducible_pct`       → IVA soportado que se deduce en el 303 (turismo 50 %, suministros según uso…)
+ *   · `deducible_irpf_pct`  → parte del gasto que se acepta en IRPF (turismo 0 %, suministros 30 % × m² …);
+ *                             si no se informa vale lo mismo que `deducible_pct`.
+ *
+ *   gasto IRPF = (base + recargo + IVA) × %IRPF − IVA que sí se recupera en el 303
+ *
+ * Así, con el mismo % en ambos y factura completa queda (base + recargo) × %; en un ticket (IVA no recuperable) el IVA
+ * forma parte del gasto; y si el IRPF acepta menos que el IVA no sale un gasto negativo (mínimo 0).
+ * Es 0 si no está afecto a la actividad, si es un bien de inversión (se amortiza) o si es la cuota de autónomos
+ * (se computa aparte como `cuotaRETA`). El IVA autorrepercutido (ROI/ISP) se recupera íntegro y no cuenta como gasto.
  */
 export function gastoDeducibleIRPF(g: GastoRecibido): number {
   if (!g.afecto_actividad || g.es_bien_inversion || g.categoria === "cuota_autonomo") return 0;
   const autorepercutido = g.operacion === "intracomunitaria_roi" || g.operacion === "inversion_sujeto_pasivo";
   const cuotaIva = autorepercutido ? 0 : ivasDeGasto(g).reduce((s, i) => s + aCentimos(i.cuota), 0);
   const ivaRecuperable = g.iva_deducible && g.tipo_documento === "factura_completa";
-  const bruto = aCentimos(g.base_imponible) + aCentimos(g.recargo_eq) + (ivaRecuperable ? 0 : cuotaIva);
-  const pct = Math.min(100, Math.max(0, g.deducible_pct));
-  return r2((deCentimos(bruto) * pct) / 100);
+  const pctIva = Math.min(100, Math.max(0, g.deducible_pct));
+  const pctIrpf = Math.min(100, Math.max(0, g.deducible_irpf_pct ?? g.deducible_pct));
+  const bruto = aCentimos(g.base_imponible) + aCentimos(g.recargo_eq) + cuotaIva;
+  const ivaRecuperado = ivaRecuperable ? Math.round((cuotaIva * pctIva) / 100) : 0;
+  return deCentimos(Math.max(0, Math.round((bruto * pctIrpf) / 100) - ivaRecuperado));
 }
 
 /** Gastos deducibles (sin RETA ni amortizaciones) del año hasta el trimestre. */
@@ -183,6 +191,11 @@ export function modelo130(e: Entrada130): Modelo130 {
   if (exento) {
     avisos.push(
       `Exento de presentar el modelo 130: el ${e.regla70?.porcentaje.toLocaleString("es-ES")} % de tus ingresos profesionales del año anterior llevó retención (regla del 70 %).`,
+    );
+  }
+  if (e.regla70 && e.regla70.ingresosProfesionales === 0 && !exento) {
+    avisos.push(
+      "No constan ingresos profesionales del año anterior (¿primer año de actividad?): la exención por la regla del 70 % no se puede determinar con los datos de la app. Confírmalo con tu gestoría.",
     );
   }
   if (neto <= 0) avisos.push("El rendimiento neto acumulado es negativo o cero: no hay pago fraccionado.");

@@ -52,6 +52,10 @@ export interface FacturaEmitida {
   receptor_nif: string | null;
   receptor_nombre: string | null;
   lineas: LineaFactura[];
+  /** Factura que rectifica (solo rectificativas). */
+  rectifica_a_id?: string | null;
+  /** «S» sustitución (importes finales en positivo) o «I» diferencias (la variación). Ver `aplicarSustituciones`. */
+  tipo_rectificativa?: "S" | "I" | null;
 }
 
 export interface GastoIVA {
@@ -73,8 +77,13 @@ export interface GastoRecibido {
   recargo_eq: number;
   retencion_irpf: number;
   total: number;
-  /** % de afección/deducibilidad (0-100). Se aplica a base e IVA. */
+  /** % de deducibilidad del IVA soportado (0-100). Si `deducible_irpf_pct` no se informa, también rige para el IRPF. */
   deducible_pct: number;
+  /**
+   * % deducible en IRPF (0-100) cuando difiere del del IVA: p. ej. turismo 50 % en IVA y 0 % en IRPF, o suministros
+   * de la vivienda (30 % × proporción de m²). null/undefined = el mismo que `deducible_pct`.
+   */
+  deducible_irpf_pct?: number | null;
   iva_deducible: boolean;
   afecto_actividad: boolean;
   tipo_retencion: TipoRetencion;
@@ -213,6 +222,66 @@ export interface Modelo115 {
   aIngresar: number;
 }
 
+/* ------------------------------ Modelos 190 y 180 (resúmenes anuales de retenciones) ------------------------------ */
+
+/** Clave 190: A = rendimientos del trabajo, G = actividades profesionales. */
+export type Clave190 = "A" | "G";
+
+export interface Perceptor190 {
+  clave: Clave190;
+  nif: string;
+  nombre: string;
+  percepciones: number;
+  retenciones: number;
+}
+
+export interface Modelo190 {
+  anio: number;
+  perceptores: Perceptor190[];
+  totalPercepciones: number;
+  totalRetenciones: number;
+  /** Perceptores sin NIF: no se pueden declarar hasta tenerlo. */
+  sinNif: Perceptor190[];
+  avisos: string[];
+}
+
+export interface Arrendador180 {
+  nif: string;
+  nombre: string;
+  base: number;
+  retenciones: number;
+}
+
+export interface Modelo180 {
+  anio: number;
+  arrendadores: Arrendador180[];
+  totalBase: number;
+  totalRetenciones: number;
+  sinNif: Arrendador180[];
+  avisos: string[];
+}
+
+/* ------------------------------ Modelo 349 (operaciones intracomunitarias) ------------------------------ */
+
+/** E = entregas intracomunitarias, A = adquisiciones intracomunitarias (bienes). */
+export type Clave349 = "E" | "A";
+
+export interface Operacion349 {
+  clave: Clave349;
+  nif: string;
+  nombre: string;
+  base: number;
+}
+
+export interface Modelo349 {
+  periodo: Periodo | null;
+  operaciones: Operacion349[];
+  totalEntregas: number;
+  totalAdquisiciones: number;
+  sinNif: Operacion349[];
+  avisos: string[];
+}
+
 /* ------------------------------ Modelo 390 ------------------------------ */
 
 export interface Modelo390 {
@@ -330,7 +399,7 @@ export interface FilaAmortizacion {
 
 /* ------------------------------ Plazos ------------------------------ */
 
-export type ModeloId = "303" | "130" | "111" | "115" | "390" | "347" | "100";
+export type ModeloId = "303" | "130" | "111" | "115" | "390" | "347" | "100" | "190" | "180" | "349";
 
 export interface Plazo {
   modelo: ModeloId;

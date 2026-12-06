@@ -4,6 +4,7 @@
  */
 import type { BienLibro, FacturaLibro } from "@/lib/export";
 import {
+  aplicarSustituciones,
   amortizacionEjercicio,
   gastosAcumulados,
   hastaTrimestre,
@@ -12,7 +13,10 @@ import {
   modelo111,
   modelo115,
   modelo130,
+  modelo180,
+  modelo190,
   modelo347,
+  modelo349,
   modelo390,
   regla70Ejercicio,
   retencionesAcumuladas,
@@ -21,8 +25,11 @@ import {
   type Modelo111,
   type Modelo115,
   type Modelo130,
+  type Modelo180,
+  type Modelo190,
   type Modelo303,
   type Modelo347,
+  type Modelo349,
   type Modelo390,
   type ResultadoRegla70,
   type Trimestre,
@@ -76,6 +83,11 @@ export interface ResultadoFiscal {
   modelo115: Modelo115;
   modelo390: Modelo390;
   modelo347: Modelo347;
+  /** Resúmenes anuales de retenciones (ejercicio completo, se presentan en enero del año siguiente). */
+  modelo190: Modelo190;
+  modelo180: Modelo180;
+  /** Operaciones intracomunitarias del trimestre. */
+  modelo349: Modelo349;
   modelo100: Modelo100 | null;
   avisos: string[];
 }
@@ -83,6 +95,8 @@ export interface ResultadoFiscal {
 export interface OpcionesCalculo {
   /** Sustituye los pagos previos del 130 calculados automáticamente (si el usuario ingresó otra cifra). */
   pagosPrevios130?: number | null;
+  /** Saldo negativo del 4T de IVA: pedir la devolución (por defecto) o dejarlo a compensar el año siguiente. */
+  saldo4T?: "devolver" | "compensar";
 }
 
 const TRIMESTRES: Trimestre[] = [1, 2, 3, 4];
@@ -117,13 +131,19 @@ export function calcularFiscal(
   trimestre: Trimestre,
   opciones: OpcionesCalculo = {},
 ): ResultadoFiscal {
-  const { facturas, gastos, bienes } = datos;
+  const { gastos, bienes } = datos;
+  // Las rectificativas por sustitución llevan los importes finales: se restan los de la factura original para no duplicar.
+  const { facturas, sinOriginal } = aplicarSustituciones(datos.facturas);
   const avisos: string[] = [];
+  if (sinOriginal.length > 0) {
+    avisos.push(`Rectificativa(s) por sustitución sin la factura original entre los datos (${sinOriginal.join(", ")}): sus importes se suman sin restar la original. Revísalas.`);
+  }
+  const op303 = { saldo4T: opciones.saldo4T };
 
   /* ---- IVA: cadena de 303 con compensación entre trimestres ---- */
-  const previo = modelo390(facturas, gastos, anio - 1);
+  const previo = modelo390(facturas, gastos, anio - 1, 0, op303);
   const pendienteAnioAnterior = previo.trimestres[3]?.tipoResultado === "a_devolver" ? 0 : previo.pendienteCompensar;
-  const m390 = modelo390(facturas, gastos, anio, pendienteAnioAnterior);
+  const m390 = modelo390(facturas, gastos, anio, pendienteAnioAnterior, op303);
   const m303 = m390.trimestres[trimestre - 1]!;
 
   /* ---- Regla del 70 % ---- */
@@ -199,6 +219,9 @@ export function calcularFiscal(
     modelo115: modelo115(gastos, { anio, trimestre }),
     modelo390: m390,
     modelo347: modelo347(facturas, gastos, anio),
+    modelo190: modelo190(gastos, anio),
+    modelo180: modelo180(gastos, anio),
+    modelo349: modelo349(facturas, gastos, { anio, trimestre }),
     modelo100: m100,
     avisos,
   };
@@ -212,11 +235,12 @@ export type AlertaPanel347 = { origen: "ventas" | "compras"; nif: string; nombre
  * (fuente única de verdad: cuota autorrepercutida ISP/ROI en el 303; sin alquileres del 180 ni entregas del 349 en el 347).
  * Antes el panel usaba la RPC modelo_303 y la vista v_alerta_347, que no aplicaban esas reglas y descuadraban.
  */
-export function resumenPanelFiscal(datos: DatosFiscales, anio: number, trimestre: Trimestre): { iva303: number; alertas347: AlertaPanel347[] } {
-  const previo = modelo390(datos.facturas, datos.gastos, anio - 1);
+export function resumenPanelFiscal(datos: DatosFiscales, anio: number, trimestre: Trimestre, opciones: Pick<OpcionesCalculo, "saldo4T"> = {}): { iva303: number; alertas347: AlertaPanel347[] } {
+  const { facturas } = aplicarSustituciones(datos.facturas);
+  const previo = modelo390(facturas, datos.gastos, anio - 1, 0, opciones);
   const pendienteAnterior = previo.trimestres[3]?.tipoResultado === "a_devolver" ? 0 : previo.pendienteCompensar;
-  const m303 = modelo390(datos.facturas, datos.gastos, anio, pendienteAnterior).trimestres[trimestre - 1];
-  const m347 = modelo347(datos.facturas, datos.gastos, anio);
+  const m303 = modelo390(facturas, datos.gastos, anio, pendienteAnterior, opciones).trimestres[trimestre - 1];
+  const m347 = modelo347(facturas, datos.gastos, anio);
   const alertas347 = [...m347.declarables, ...m347.sinNif, ...m347.alertas].map((o) => ({
     origen: o.clave === "B" ? ("ventas" as const) : ("compras" as const),
     nif: o.nif,

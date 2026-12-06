@@ -58,15 +58,14 @@ const BASES = {
   pruebas: "https://prewww2.aeat.es/wlpl/TIKE-CONT/",
 } as const;
 
+/** URL del QR de cotejo. El sistema solo funciona en modalidad VERI*FACTU, así que siempre es `ValidarQR`. */
 export function urlQr(o: {
   nif: string;
   numSerie: string;
   fecha: string;
   importe: string;
-  verifactu: boolean;
   entorno: "produccion" | "pruebas";
 }): string {
-  const servicio = o.verifactu ? "ValidarQR" : "ValidarQRNoVerifactu";
   const q = (v: string) => encodeURIComponent(v);
-  return `${BASES[o.entorno]}${servicio}?nif=${q(o.nif)}&numserie=${q(o.numSerie)}&fecha=${q(o.fecha)}&importe=${q(o.importe)}`;
+  return `${BASES[o.entorno]}ValidarQR?nif=${q(o.nif)}&numserie=${q(o.numSerie)}&fecha=${q(o.fecha)}&importe=${q(o.importe)}`;
 }

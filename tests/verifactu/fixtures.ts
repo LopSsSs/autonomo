@@ -9,7 +9,7 @@ export const SISTEMA_PRUEBA: SistemaInformatico = {
   idSistema: "AU",
   version: "0.1.0",
   numeroInstalacion: "AUT-PRUEBA-1",
-  soloVerifactu: "N",
+  soloVerifactu: "S",
   multiOT: "S",
   indicadorMultiplesOT: "N",
 };

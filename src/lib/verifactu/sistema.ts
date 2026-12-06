@@ -19,7 +19,7 @@ export function sistemaInformatico(numeroInstalacion: string, env: Record<string
     idSistema: SIF_ID,
     version: SIF_VERSION,
     numeroInstalacion,
-    soloVerifactu: "N", // el programa puede funcionar en modalidad VERI*FACTU o NO VERI*FACTU
+    soloVerifactu: "S", // el programa solo funciona en modalidad VERI*FACTU (no implementa NO VERI*FACTU)
     multiOT: "S", // permite llevar la facturación de varios obligados (varias empresas por cuenta)
     indicadorMultiplesOT: "N", // cada instalación (NumeroInstalacion) corresponde a un único obligado
   };

@@ -68,8 +68,8 @@ const NUM = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 4 });
 const PCT = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 });
 
 /**
- * Indica si la URL del QR corresponde a un sistema VERI*FACTU (`/ValidarQR?`).
- * Para sistemas NO VERI*FACTU (`/ValidarQRNoVerifactu?`) devuelve `false`.
+ * Indica si la URL del QR corresponde a un sistema VERI*FACTU (`/ValidarQR?`). Los QR antiguos de la modalidad
+ * NO VERI*FACTU (`/ValidarQRNoVerifactu?`, ya retirada) devuelven `false` y no llevan la leyenda VERI*FACTU.
  */
 export function esQrVerifactu(url: string | null): boolean {
   return typeof url === "string" && url.includes("/ValidarQR?");

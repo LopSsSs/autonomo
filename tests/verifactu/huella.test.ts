@@ -50,15 +50,15 @@ describe("huella Veri*factu (ejemplos oficiales AEAT)", () => {
 describe("URL del QR (AEAT código QR v0.5.0)", () => {
   it("ejemplo oficial de «URL encoding» en pruebas", () => {
     expect(
-      urlQr({ nif: "89890001K", numSerie: "12345678&G33", fecha: "01-01-2024", importe: "241.4", verifactu: true, entorno: "pruebas" }),
+      urlQr({ nif: "89890001K", numSerie: "12345678&G33", fecha: "01-01-2024", importe: "241.4", entorno: "pruebas" }),
     ).toBe("https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=89890001K&numserie=12345678%26G33&fecha=01-01-2024&importe=241.4");
   });
 
-  it("sistema no verificable en producción", () => {
+  it("producción: siempre ValidarQR (el sistema solo funciona en VERI*FACTU)", () => {
     expect(
-      urlQr({ nif: "89890001K", numSerie: "12345678-G33", fecha: "01-09-2024", importe: "241.4", verifactu: false, entorno: "produccion" }),
+      urlQr({ nif: "89890001K", numSerie: "12345678-G33", fecha: "01-09-2024", importe: "241.4", entorno: "produccion" }),
     ).toBe(
-      "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQRNoVerifactu?nif=89890001K&numserie=12345678-G33&fecha=01-09-2024&importe=241.4",
+      "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR?nif=89890001K&numserie=12345678-G33&fecha=01-09-2024&importe=241.4",
     );
   });
 });

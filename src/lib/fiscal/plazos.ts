@@ -13,17 +13,62 @@ const DESCRIPCION: Record<ModeloId, string> = {
   "390": "Resumen anual del IVA",
   "347": "Operaciones con terceros",
   "100": "Declaración de la Renta",
+  "190": "Resumen anual de retenciones (trabajo y profesionales)",
+  "180": "Resumen anual de retenciones por alquileres",
+  "349": "Operaciones intracomunitarias",
 };
 
 type PlazoBase = Omit<Plazo, "diasRestantes" | "estado" | "urgente">;
 
-/** Si el último día cae en sábado o domingo, el plazo se prorroga al lunes siguiente. (No contempla festivos.) */
+/** Domingo de Pascua (algoritmo de Meeus/Jones/Butcher) como día de época. */
+function pascua(anio: number): number {
+  const a = anio % 19;
+  const b = Math.floor(anio / 100);
+  const c = anio % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return diaEpoca(iso(anio, mes, dia));
+}
+
+/**
+ * Festivos NACIONALES del año (1 y 6 de enero, Viernes Santo, 1 de mayo, 15 de agosto, 12 de octubre, 1 de noviembre,
+ * 6 y 8 de diciembre y 25 de diciembre). NO incluye los autonómicos ni los locales: si el último día de plazo coincide con
+ * uno de ellos, el plazo también se prorroga, así que conviene comprobarlo.
+ */
+export function festivosNacionales(anio: number): Set<FechaISO> {
+  return new Set<FechaISO>([
+    iso(anio, 1, 1),
+    iso(anio, 1, 6),
+    aISO(pascua(anio) - 2),
+    iso(anio, 5, 1),
+    iso(anio, 8, 15),
+    iso(anio, 10, 12),
+    iso(anio, 11, 1),
+    iso(anio, 12, 6),
+    iso(anio, 12, 8),
+    iso(anio, 12, 25),
+  ]);
+}
+
+/** Si el último día cae en sábado, domingo o festivo nacional, el plazo se prorroga al primer día hábil siguiente. */
 export function ajustarInhabil(fecha: FechaISO): FechaISO {
-  const dia = diaEpoca(fecha);
-  const dow = new Date(dia * 86_400_000).getUTCDay(); // 0 = domingo, 6 = sábado
-  if (dow === 6) return aISO(dia + 2);
-  if (dow === 0) return aISO(dia + 1);
-  return fecha;
+  let dia = diaEpoca(fecha);
+  for (let i = 0; i < 10; i++) {
+    const f = aISO(dia);
+    const dow = new Date(dia * 86_400_000).getUTCDay(); // 0 = domingo, 6 = sábado
+    if (dow !== 0 && dow !== 6 && !festivosNacionales(partesFecha(f).y).has(f)) return f;
+    dia += 1;
+  }
+  return aISO(dia);
 }
 
 /**
@@ -32,6 +77,8 @@ export function ajustarInhabil(fecha: FechaISO): FechaISO {
  *   · 111 y 115: 1–20 de abril, julio, octubre y 1–20 de enero (4T)
  *   · 390: 1–30 de enero (ejercicio anterior)
  *   · 347: febrero completo (28 o 29 días según año bisiesto)
+ *   · 190 y 180: 1–31 de enero (resumen del ejercicio anterior)
+ *   · 349: como el 303 en trimestral (1–20 de abril, julio y octubre; 4T 1–30 de enero). Si las entregas superan 50.000 €/trimestre es mensual
  *   · 100: 1 de abril – 30 de junio (la fecha de inicio real de la campaña varía cada año)
  */
 export function calendarioAnio(anio: number): PlazoBase[] {
@@ -47,6 +94,9 @@ export function calendarioAnio(anio: number): PlazoBase[] {
   add("115", p4, iso(anio, 1, 1), iso(anio, 1, 20));
   add("390", `Ejercicio ${anio - 1}`, iso(anio, 1, 1), iso(anio, 1, 30));
   add("347", `Ejercicio ${anio - 1}`, iso(anio, 2, 1), iso(anio, 2, ultimoDiaMes(anio, 2)));
+  add("190", `Ejercicio ${anio - 1}`, iso(anio, 1, 1), iso(anio, 1, 31));
+  add("180", `Ejercicio ${anio - 1}`, iso(anio, 1, 1), iso(anio, 1, 31));
+  add("349", p4, iso(anio, 1, 1), iso(anio, 1, 30));
 
   // 1T, 2T y 3T (abril, julio, octubre)
   const trimestres: [number, number][] = [
@@ -55,7 +105,7 @@ export function calendarioAnio(anio: number): PlazoBase[] {
     [3, 10],
   ];
   for (const [t, mes] of trimestres) {
-    for (const m of ["303", "130", "111", "115"] as ModeloId[]) {
+    for (const m of ["303", "130", "111", "115", "349"] as ModeloId[]) {
       add(m, `${t}T ${anio}`, iso(anio, mes, 1), iso(anio, mes, 20));
     }
   }

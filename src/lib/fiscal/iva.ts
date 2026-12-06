@@ -82,11 +82,17 @@ export function fusionarDesgloses(listas: DesgloseIVA[][]): DesgloseIVA[] {
  * Los tickets simplificados NUNCA deducen IVA. Las rectificativas restan (importes negativos).
  * Si se pasa `periodo`, se filtran facturas y gastos a ese trimestre (útil para encadenar los 4).
  */
+/** Qué hacer con un saldo negativo del 4T: pedir su devolución o dejarlo a compensar en el año siguiente (art. 99.Cinco LIVA). */
+export interface Opciones303 {
+  saldo4T?: "devolver" | "compensar";
+}
+
 export function modelo303(
   facturas: FacturaEmitida[],
   gastos: GastoRecibido[],
   cuotasACompensar = 0,
   periodo?: Periodo,
+  opciones: Opciones303 = {},
 ): Modelo303 {
   const facts = periodo ? facturas.filter((f) => enTrimestre(f.fecha, periodo.anio, periodo.trimestre)) : facturas;
   const gts = periodo ? gastos.filter((g) => enTrimestre(g.fecha, periodo.anio, periodo.trimestre)) : gastos;
@@ -188,12 +194,13 @@ export function modelo303(
     pendientes = comp - aplicada;
     tipo = resultado > 0 ? "a_ingresar" : "cero";
   } else if (previo < 0) {
-    if (periodo?.trimestre === 4) {
+    if (periodo?.trimestre === 4 && (opciones.saldo4T ?? "devolver") === "devolver") {
       resultado = previo - comp; // saldo del 4T + cuotas pendientes → devolución
       pendientes = 0;
       tipo = "a_devolver";
-      avisos.push("4T con saldo negativo: puede solicitar la devolución o dejarlo a compensar en el año siguiente.");
+      avisos.push("4T con saldo negativo: has elegido solicitar la devolución. Si prefieres dejarlo a compensar en el año siguiente, cámbialo en la pantalla.");
     } else {
+      if (periodo?.trimestre === 4) avisos.push("4T con saldo negativo: has elegido compensarlo en el año siguiente (en lugar de solicitar la devolución).");
       pendientes = comp - previo;
       tipo = "a_compensar";
     }
@@ -201,6 +208,9 @@ export function modelo303(
     tipo = "cero";
   }
 
+  if (periodo?.trimestre === 4 && previo > 0 && pendientes > 0) {
+    avisos.push(`Tras compensar quedan ${r2(deCentimos(pendientes))} € de cuotas de trimestres anteriores sin aplicar: se compensan en el año siguiente (o puedes pedir su devolución en este 4T).`);
+  }
   if (noDed.tickets > 0) {
     avisos.push(`${r2(deCentimos(noDed.tickets))} € de IVA en tickets simplificados no son deducibles (solo factura completa con NIF).`);
   }

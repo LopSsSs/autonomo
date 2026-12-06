@@ -1,4 +1,4 @@
-import { fusionarDesgloses, modelo303 } from "./iva";
+import { fusionarDesgloses, modelo303, type Opciones303 } from "./iva";
 import type {
   ClaveOperacion347,
   EstadoUmbral347,
@@ -26,11 +26,12 @@ export function modelo390(
   gastos: GastoRecibido[],
   anio: number,
   cuotasPendientesAnioAnterior = 0,
+  opciones: Opciones303 = {},
 ): Modelo390 {
   const trimestres: Modelo303[] = [];
   let pendientes = cuotasPendientesAnioAnterior;
   for (const t of [1, 2, 3, 4] as Trimestre[]) {
-    const m = modelo303(facturas, gastos, pendientes, { anio, trimestre: t });
+    const m = modelo303(facturas, gastos, pendientes, { anio, trimestre: t }, opciones);
     trimestres.push(m);
     pendientes = m.cuotasPendientes;
   }
@@ -96,7 +97,10 @@ type Acc347 = { clave: ClaveOperacion347; nif: string; nombre: string; t: [numbe
  * MODELO 347 (operaciones con terceros ≥ 3.005,06 € anuales, IVA incluido):
  *   · clave B (ventas): Σ (base + IVA + recargo) de facturas y rectificativas emitidas; sin retención de IRPF.
  *   · clave A (compras): Σ (base + IVA + recargo) de los gastos validados.
- * Se excluyen: alquileres con retención (van en el modelo 180) y entregas intracomunitarias (modelo 349).
+ * Se excluyen: alquileres con retención (van en el modelo 180), compras con retención a profesionales o trabajadores
+ * (van en el modelo 190) y entregas/adquisiciones intracomunitarias (modelo 349) — art. 33.2.i RD 1065/2007.
+ * Las ventas propias con retención NO se excluyen: es el cliente quien las declara en su 190 y su 347 es otra declaración;
+ * conviene que la gestoría confirme este criterio.
  * Desglose trimestral t1..t4 por fecha de la operación. `inclusivo` (por defecto false: la norma dice "superen" 3.005,06 €) declara
  * también cuando el importe es exactamente 3.005,06 €.
  */
@@ -132,7 +136,7 @@ export function modelo347(
     sumar("B", f.receptor_nif, f.receptor_nombre, f.fecha, deCentimos(importe));
   }
   for (const g of gastos) {
-    if (g.tipo_retencion === "alquiler" || g.operacion === "intracomunitaria_roi") continue;
+    if (g.tipo_retencion !== "ninguna" || g.operacion === "intracomunitaria_roi") continue;
     const importe = aCentimos(g.base_imponible) + aCentimos(g.cuota_iva) + aCentimos(g.recargo_eq);
     sumar("A", g.proveedor_nif, g.proveedor_nombre, g.fecha, deCentimos(importe));
   }

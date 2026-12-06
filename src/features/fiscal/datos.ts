@@ -23,6 +23,8 @@ type DocFila = {
   receptor_nif: string | null;
   receptor_nombre: string | null;
   hash_actual: string | null;
+  rectifica_a_id: string | null;
+  tipo_rectificativa: "S" | "I" | null;
 };
 type LineaFila = {
   documento_id: string;
@@ -51,6 +53,7 @@ type GastoFila = {
   retencion_irpf: number;
   total: number;
   deducible_pct: number;
+  deducible_irpf_pct: number | null;
   iva_deducible: boolean;
   afecto_actividad: boolean;
   tipo_retencion: TipoRetencion;
@@ -78,14 +81,14 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
 
   const [docs, gastosFilas, epigrafes, bienesFilas, cuotasFilas] = await Promise.all([
     traerTodo<DocFila & { documento_lineas: Omit<LineaFila, "documento_id">[] | null }>((d, h) =>
-      sb.from("documentos").select(`id,numero_completo,tipo,fecha_emision,receptor_nif,receptor_nombre,hash_actual,documento_lineas(${COLS_LINEA})`)
+      sb.from("documentos").select(`id,numero_completo,tipo,fecha_emision,receptor_nif,receptor_nombre,hash_actual,rectifica_a_id,tipo_rectificativa,documento_lineas(${COLS_LINEA})`)
         .eq("empresa_id", empresaId).in("tipo", ["factura", "rectificativa"]).not("emitido_at", "is", null)
         .neq("estado", "anulada") // una factura anulada (registro de anulación VERI*FACTU) no computa en 303/130/347
         .gte("fecha_emision", desde).lte("fecha_emision", hasta).order("id").range(d, h),
     ),
     traerTodo<GastoFila & { gastos_iva: Omit<GastoIvaFila, "gasto_id">[] | null }>((d, h) =>
       sb.from("gastos")
-        .select("id,fecha,proveedor_nif,proveedor_nombre,numero_factura,tipo_documento,categoria,base_imponible,cuota_iva,recargo_eq,retencion_irpf,total,deducible_pct,iva_deducible,afecto_actividad,tipo_retencion,es_bien_inversion,archivo_path,gastos_iva(iva_pct,base,cuota)")
+        .select("id,fecha,proveedor_nif,proveedor_nombre,numero_factura,tipo_documento,categoria,base_imponible,cuota_iva,recargo_eq,retencion_irpf,total,deducible_pct,deducible_irpf_pct,iva_deducible,afecto_actividad,tipo_retencion,es_bien_inversion,archivo_path,gastos_iva(iva_pct,base,cuota)")
         .eq("empresa_id", empresaId).eq("validado", true).gte("fecha", desde).lte("fecha", hasta).order("id").range(d, h),
     ),
     traerTodo<{ id: string; tipo: string }>((d, h) => sb.from("epigrafes_iae").select("id,tipo").eq("empresa_id", empresaId).order("id").range(d, h)),
@@ -136,6 +139,8 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
       receptor_nombre: d.receptor_nombre,
       lineas: lineasPorDoc.get(d.id) ?? [],
       hash: d.hash_actual,
+      rectifica_a_id: d.rectifica_a_id,
+      tipo_rectificativa: d.tipo === "rectificativa" ? d.tipo_rectificativa : null,
     }));
 
   const ivasPorGasto = new Map<string, GastoIVA[]>();
@@ -159,6 +164,7 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
     retencion_irpf: n(g.retencion_irpf),
     total: n(g.total),
     deducible_pct: n(g.deducible_pct),
+    deducible_irpf_pct: g.deducible_irpf_pct === null || g.deducible_irpf_pct === undefined ? null : n(g.deducible_irpf_pct),
     iva_deducible: g.iva_deducible,
     afecto_actividad: g.afecto_actividad,
     tipo_retencion: g.tipo_retencion,

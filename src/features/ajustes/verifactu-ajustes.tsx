@@ -123,7 +123,8 @@ export function AjustesVerifactu() {
   const { empresa, recargar } = useEmpresa();
   const sb = useSupabase();
   const vfActual = empresa as unknown as EmpresaVf;
-  const modoActual = vfActual.sif_modo === "verifactu" ? "verifactu" : "no_verifactu";
+  // El sistema solo funciona en modalidad VERI*FACTU (RD 1007/2023): no existe el modo NO VERI*FACTU.
+  const modoActual = "verifactu";
   const entornoActual = vfActual.sif_entorno === "pruebas" ? "pruebas" : "produccion";
 
   // a) Certificado
@@ -473,8 +474,8 @@ export function AjustesVerifactu() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={modoActual === "verifactu" ? "ok" : "neutral"}>
-            {modoActual === "verifactu" ? "VERI*FACTU activo" : "NO VERI*FACTU"}
+          <Badge tone="ok">
+            VERI*FACTU activo
           </Badge>
           {entornoActual === "pruebas" && <Badge tone="warn">Pruebas AEAT</Badge>}
         </div>
@@ -583,8 +584,7 @@ export function AjustesVerifactu() {
         <h3 className="text-sm font-semibold">Modo y entorno</h3>
         <form onSubmit={onGuardarConfig} className="grid gap-3 sm:grid-cols-2">
           <Field label="Modo de funcionamiento">
-            <Select value={modo} onChange={(e) => setModo(e.target.value)}>
-              <option value="no_verifactu">NO VERI*FACTU (no remite; conserva los registros)</option>
+            <Select value={modo} onChange={(e) => setModo(e.target.value)} disabled>
               <option value="verifactu">VERI*FACTU (remite cada factura a la AEAT)</option>
             </Select>
           </Field>
@@ -595,16 +595,9 @@ export function AjustesVerifactu() {
             </Select>
           </Field>
 
-          {modo === "no_verifactu" && entorno === "produccion" && (
-            <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 sm:col-span-2" role="alert">
-              <strong>Atención:</strong> en la modalidad NO VERI*FACTU el Reglamento (RD 1007/2023) exige que cada registro de facturación se firme electrónicamente (XAdES) y se conserve íntegro. Esta app todavía no firma los registros con XAdES, así que en producción esta modalidad <strong>no cumple aún todos los requisitos</strong>. Mientras tanto, usa la modalidad VERI*FACTU o consulta con tu asesor.
-            </div>
-          )}
-          {modo === "verifactu" && (
-            <div className="rounded-2xl border border-orange-400/30 bg-orange-500/10 px-4 py-3 text-xs text-orange-200 sm:col-span-2">
-              Una vez remitas facturas en producción, no podrás volver a NO VERI*FACTU hasta el año siguiente.
-            </div>
-          )}
+          <div className="rounded-2xl border border-orange-400/30 bg-orange-500/10 px-4 py-3 text-xs text-orange-200 sm:col-span-2">
+            Esta app funciona solo en modalidad VERI*FACTU: cada factura y rectificativa se remite a la AEAT. No existe la modalidad NO VERI*FACTU (exigiría firmar cada registro con XAdES y llevar un registro de eventos).
+          </div>
 
           {entorno === "pruebas" && (
             <div className="rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 sm:col-span-2">
@@ -796,7 +789,7 @@ export function AjustesVerifactu() {
           Tributaria en el entorno de producción.
         </p>
         <p className="mt-3 text-sm text-orange-200">
-          Una vez remitas facturas en producción, no podrás volver a NO VERI*FACTU hasta el año siguiente.
+          Esta app funciona solo en modalidad VERI*FACTU: no se puede volver atrás a un modo que no remita las facturas.
         </p>
       </Modal>
     </Card>
