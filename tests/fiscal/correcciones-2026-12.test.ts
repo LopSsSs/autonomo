@@ -134,3 +134,20 @@ describe("RDL 43/2026 y minoración del 130", () => {
     expect(modelo130({ ...base }).avisos.some((a) => a.includes("rendimiento neto del año anterior"))).toBe(true);
   });
 });
+
+describe("autorrepercusión ROI/ISP (auditoría 06-12)", () => {
+  it("recorre todas las líneas, respeta el tipo y suma la base deducible", () => {
+    const g = gasto("2026-03-01", 0, 0, {
+      operacion: "intracomunitaria_roi",
+      ivas: [
+        { iva_pct: 21, base: 100, cuota: 0 },
+        { iva_pct: 10, base: 200, cuota: 0 },
+      ],
+    });
+    const m = modelo303([], [g]);
+    expect(m.autorepercusion.cuota).toBe(41); // 21 + 20
+    expect(m.autorepercusion.cuotaDeducible).toBe(41);
+    expect(m.soportado.base).toBe(300);
+    expect(m.resultadoPrevio).toBe(0); // se devenga y se deduce en el mismo periodo
+  });
+});

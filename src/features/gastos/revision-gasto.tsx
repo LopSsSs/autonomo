@@ -328,8 +328,18 @@ export function RevisionGasto(p: PropsRevision) {
               {CATEGORIAS_GASTO.map((x) => <option key={x} value={x}>{ETIQUETA_CATEGORIA[x]}</option>)}
             </Select>
           </Field>
-          <Field label="% deducible" hint="100 si es íntegramente de la actividad">
+          <Field label="% deducible (IVA)" hint="100 si es íntegramente de la actividad">
             <NumInput value={b.deducible_pct} onChange={(n) => set("deducible_pct", n)} />
+          </Field>
+          <Field label="% deducible en IRPF" hint="Déjalo vacío si es el mismo. Turismo: 50 % en IVA y normalmente 0 % en IRPF; suministros de vivienda: 30 % × m² afectos">
+            <Input inputMode="decimal" autoComplete="off" placeholder="= IVA" value={b.deducible_irpf_pct ?? ""} onChange={(e) => { const t = e.target.value.replace(",", ".").trim(); const v = t === "" ? null : Math.min(100, Math.max(0, Number(t))); set("deducible_irpf_pct", v === null || Number.isNaN(v) ? null : v); }} />
+          </Field>
+          <Field label="Tipo de operación" hint="Compra a proveedor de la UE o con inversión del sujeto pasivo: el IVA se autorrepercute">
+            <Select value={b.operacion ?? "general"} onChange={(e) => set("operacion", e.target.value as NonNullable<BorradorGasto["operacion"]>)}>
+              <option value="general">Normal (el proveedor repercute IVA)</option>
+              <option value="intracomunitaria_roi">Compra intracomunitaria (ROI)</option>
+              <option value="inversion_sujeto_pasivo">Inversión del sujeto pasivo</option>
+            </Select>
           </Field>
           <Field label="Epígrafe del IAE" hint={epigrafes.length === 0 ? "Aún no has dado de alta epígrafes (Ajustes)" : undefined}>
             <Select value={b.epigrafe_id ?? ""} onChange={(e) => set("epigrafe_id", e.target.value || null)}>

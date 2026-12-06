@@ -129,6 +129,7 @@ export function modelo303(
   let autoBase = 0;
   let autoCuota = 0;
   let autoDeducible = 0;
+  let autoBaseDeducible = 0;
   const noDed = { tickets: 0, noAfecto: 0, sinDerecho: 0, parcial: 0 };
 
   for (const g of gts) {
@@ -136,18 +137,23 @@ export function modelo303(
 
     if (esAutorepercutido(g)) {
       // El proveedor no repercute IVA: el propio autónomo lo devenga y (si procede) lo deduce.
-      const linea = ivasDeGasto(g)[0];
-      const tipo = linea?.iva_pct && linea.iva_pct > 0 ? linea.iva_pct : 21;
-      const base = linea ? linea.base : g.base_imponible;
-      const cuota = aCentimos(porcentaje(base, tipo));
-      autoBase += aCentimos(base);
-      autoCuota += cuota;
-      if (g.iva_deducible && g.afecto_actividad && g.tipo_documento === "factura_completa") {
-        const ded = aCentimos(porcentaje(deCentimos(cuota), pct));
-        autoDeducible += ded;
-        noDed.parcial += cuota - ded;
-      } else {
-        noDed.sinDerecho += cuota;
+      // Se recorren TODAS las líneas de IVA del gasto; si la línea no trae tipo (el proveedor no repercute), se aplica el 21 %.
+      const lineas = ivasDeGasto(g);
+      const aut = lineas.length > 0 ? lineas : [{ iva_pct: 0, base: g.base_imponible, cuota: 0 }];
+      for (const linea of aut) {
+        const tipo = linea.iva_pct > 0 ? linea.iva_pct : 21;
+        const cuota = aCentimos(porcentaje(linea.base, tipo));
+        autoBase += aCentimos(linea.base);
+        autoCuota += cuota;
+        if (g.iva_deducible && g.afecto_actividad && g.tipo_documento === "factura_completa") {
+          const ded = aCentimos(porcentaje(deCentimos(cuota), pct));
+          autoDeducible += ded;
+          autoBaseDeducible += aCentimos(r2((linea.base * pct) / 100));
+          noDed.parcial += cuota - ded;
+          if (g.es_bien_inversion) cuotaBI += ded;
+        } else {
+          noDed.sinDerecho += cuota;
+        }
       }
       continue;
     }
@@ -227,7 +233,7 @@ export function modelo303(
       total: deCentimos(repTotal),
     },
     autorepercusion: { base: deCentimos(autoBase), cuota: deCentimos(autoCuota), cuotaDeducible: deCentimos(autoDeducible) },
-    soportado: { porTipo: sopPorTipo, base: deCentimos(sopBase), cuota: deCentimos(sopTotal), cuotaBienesInversion: deCentimos(cuotaBI) },
+    soportado: { porTipo: sopPorTipo, base: deCentimos(sopBase + autoBaseDeducible), cuota: deCentimos(sopTotal), cuotaBienesInversion: deCentimos(cuotaBI) },
     noDeducible: {
       tickets: deCentimos(noDed.tickets),
       noAfecto: deCentimos(noDed.noAfecto),

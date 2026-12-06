@@ -54,6 +54,7 @@ type GastoFila = {
   total: number;
   deducible_pct: number;
   deducible_irpf_pct: number | null;
+  operacion: TipoOperacion | null;
   iva_deducible: boolean;
   afecto_actividad: boolean;
   tipo_retencion: TipoRetencion;
@@ -88,7 +89,7 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
     ),
     traerTodo<GastoFila & { gastos_iva: Omit<GastoIvaFila, "gasto_id">[] | null }>((d, h) =>
       sb.from("gastos")
-        .select("id,fecha,proveedor_nif,proveedor_nombre,numero_factura,tipo_documento,categoria,base_imponible,cuota_iva,recargo_eq,retencion_irpf,total,deducible_pct,deducible_irpf_pct,iva_deducible,afecto_actividad,tipo_retencion,es_bien_inversion,archivo_path,gastos_iva(iva_pct,base,cuota)")
+        .select("id,fecha,proveedor_nif,proveedor_nombre,numero_factura,tipo_documento,categoria,base_imponible,cuota_iva,recargo_eq,retencion_irpf,total,deducible_pct,deducible_irpf_pct,operacion,iva_deducible,afecto_actividad,tipo_retencion,es_bien_inversion,archivo_path,gastos_iva(iva_pct,base,cuota)")
         .eq("empresa_id", empresaId).eq("validado", true).gte("fecha", desde).lte("fecha", hasta).order("id").range(d, h),
     ),
     traerTodo<{ id: string; tipo: string }>((d, h) => sb.from("epigrafes_iae").select("id,tipo").eq("empresa_id", empresaId).order("id").range(d, h)),
@@ -165,6 +166,7 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
     total: n(g.total),
     deducible_pct: n(g.deducible_pct),
     deducible_irpf_pct: g.deducible_irpf_pct === null || g.deducible_irpf_pct === undefined ? null : n(g.deducible_irpf_pct),
+    operacion: g.operacion ?? "general",
     iva_deducible: g.iva_deducible,
     afecto_actividad: g.afecto_actividad,
     tipo_retencion: g.tipo_retencion,

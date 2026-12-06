@@ -163,7 +163,7 @@ export function borradorVacio(hoy: string): BorradorGasto {
   return {
     proveedor_nombre: "", proveedor_nif: "", fecha: hoy, numero_factura: "", concepto: "",
     tipo_documento: "factura_completa", nif_receptor_presente: true,
-    metodo_pago: "transferencia", categoria: "otros", deducible_pct: 100, afecto_actividad: true, epigrafe_id: null,
+    metodo_pago: "transferencia", categoria: "otros", deducible_pct: 100, deducible_irpf_pct: null, operacion: "general", afecto_actividad: true, epigrafe_id: null,
     tipo_retencion: "ninguna", retencion_irpf: 0, recargo_eq: 0, justificacion: "", notas: "",
     desglose: [{ iva_pct: 21, base: 0, cuota: 0 }], validado: true, bien: null,
   };
@@ -216,6 +216,8 @@ export function filaGasto(b: BorradorGasto) {
     total: t.total,
     categoria: b.categoria,
     deducible_pct: b.deducible_pct,
+    deducible_irpf_pct: b.deducible_irpf_pct ?? null,
+    operacion: b.operacion ?? "general",
     tipo_documento: tipo,
     metodo_pago: b.metodo_pago as MetodoPago,
     nif_receptor_presente: b.nif_receptor_presente,
@@ -274,6 +276,8 @@ export interface FilaGastoDb {
   total: number | string;
   categoria: CategoriaGasto;
   deducible_pct: number | string;
+  deducible_irpf_pct?: number | string | null;
+  operacion?: "general" | "intracomunitaria_roi" | "inversion_sujeto_pasivo" | null;
   archivo_path: string | null;
   validado: boolean;
   tipo_documento: TipoDocumento;
@@ -319,6 +323,8 @@ export function borradorDesdeFila(
     metodo_pago: g.metodo_pago,
     categoria: g.categoria,
     deducible_pct: n(g.deducible_pct),
+    deducible_irpf_pct: g.deducible_irpf_pct === null || g.deducible_irpf_pct === undefined ? null : n(g.deducible_irpf_pct),
+    operacion: g.operacion ?? "general",
     afecto_actividad: g.afecto_actividad,
     epigrafe_id: g.epigrafe_id,
     tipo_retencion: g.tipo_retencion,

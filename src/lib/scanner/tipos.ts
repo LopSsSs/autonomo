@@ -138,6 +138,10 @@ export interface BorradorGasto {
   metodo_pago: MetodoPago;
   categoria: CategoriaGasto;
   deducible_pct: number;
+  /** % deducible en IRPF si difiere del de IVA (p. ej. turismo: 50 % IVA y 0 % IRPF). null = el mismo que el de IVA. */
+  deducible_irpf_pct?: number | null;
+  /** Compra con autorrepercusión: ROI (adquisición intracomunitaria) o inversión del sujeto pasivo. */
+  operacion?: "general" | "intracomunitaria_roi" | "inversion_sujeto_pasivo";
   afecto_actividad: boolean;
   epigrafe_id: string | null;
   tipo_retencion: TipoRetencion;
