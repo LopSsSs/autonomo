@@ -10,7 +10,6 @@ import { cargarPanel, type DatosPanel } from "./datos";
 import { errMsg } from "./comun";
 import { sumaPeriodo } from "./calculos";
 import { GraficoMensual } from "./grafico-mensual";
-import { MarcaAgua } from "./marca-agua";
 import { proximosPlazos } from "@/lib/fiscal/plazos";
 
 /** "20 abr 2026" a partir de una fecha ISO. */
@@ -54,7 +53,6 @@ export default function PanelView() {
 
   const hero = (
     <Panel className="relative overflow-hidden">
-      <MarcaAgua />
       <div className="relative z-[3] max-w-xl">
         <p className="text-sm text-muted-foreground">{hoy ? saludo(hoy.getHours()) : "Hola"},</p>
         <h1 className="mt-0.5 text-3xl font-semibold sm:text-4xl">{nombre}</h1>
