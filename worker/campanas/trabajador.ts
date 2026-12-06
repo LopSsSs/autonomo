@@ -14,7 +14,7 @@ import { createClient } from "@supabase/supabase-js";
 import { minutosMadrid, pausaAleatoriaMs, RE_PIE_LEGAL, validarRespuesta } from "../../src/lib/campanas/plantilla";
 import { buzon, ia, motor, seguroQueNoSalio, type CorreoBuzon } from "./legacy";
 import {
-  anonimizar, asuntoRespuesta, clasificarErrorSmtp, codigoDeRespuesta, decidirBaja, enmascarar, esRebote, ultimaBarrera,
+  anonimizar, asuntoRespuesta, clasificarErrorSmtp, codigoDeRespuesta, decidirBaja, elegirEjemplos, enmascarar, esRebote, ultimaBarrera,
   type ResultadoEnvio,
 } from "./logica";
 
@@ -239,7 +239,7 @@ async function bucleBuzon(): Promise<void> {
 
 type TrabajoRespuestas = {
   proponer: { id: string; de_email: string; de_nombre: string; asunto: string; texto: string }[];
-  enviar: { id: string; para: string; asunto: string; texto: string; message_id: string; referencias: string[] | null }[];
+  enviar: { id: string; para: string; asunto: string; texto: string; message_id: string; referencias: string[] | null; cliente_texto?: string }[];
   ejemplos: { cliente: string; respuesta: string }[];
 };
 
@@ -259,7 +259,9 @@ const opcionesValidacion = { cuentaPropia: CUENTA_PROPIA, dominioPropio: DOMINIO
 
 async function proponer(r: TrabajoRespuestas["proponer"][number], ejemplos: TrabajoRespuestas["ejemplos"]): Promise<void> {
   try {
-    const base = { correo: { nombre: r.de_nombre, asunto: r.asunto, propio: r.texto, texto: r.texto }, ejemplos, conocimiento: leerConocimiento() };
+    // Hay cientos de ejemplos guardados: la IA ve los últimos y los más parecidos a este correo.
+    const elegidos = elegirEjemplos(`${r.asunto}\n${r.texto}`, ejemplos);
+    const base = { correo: { nombre: r.de_nombre, asunto: r.asunto, propio: r.texto, texto: r.texto }, ejemplos: elegidos, conocimiento: leerConocimiento() };
     let p = await ia.proponerRespuesta(base);
     // Si se le escapa algo vetado, se le pide UNA vez que lo reescriba; si vuelve a fallar, llega bloqueada para editarla.
     const fallos = validarRespuesta(conFirma(p.cuerpo), opcionesValidacion);
@@ -304,6 +306,13 @@ async function enviarRespuestaAprobada(r: TrabajoRespuestas["enviar"][number]): 
   ventanaRespuestas.push(Date.now());
   await rpc("camp_resultado_respuesta", { p_id: r.id, p_error: null });
   log("RESPUESTA_ENVIADA", enmascarar(r.para));
+  // Cada respuesta que apruebas y sale queda como ejemplo (anonimizada): la IA aprende de cómo contestas.
+  const nuestro = FIRMA ? r.texto.replace(FIRMA, "").trim() : r.texto.trim();
+  if (r.cliente_texto && nuestro && !RE_PIE_LEGAL.test(nuestro)) {
+    try {
+      await rpc("camp_guardar_ejemplo", { p_cliente: anonimizar(r.cliente_texto), p_respuesta: anonimizar(nuestro) });
+    } catch { /* guardar el ejemplo no es crítico: la respuesta ya salió */ }
+  }
 }
 
 async function bucleRespuestas(): Promise<void> {

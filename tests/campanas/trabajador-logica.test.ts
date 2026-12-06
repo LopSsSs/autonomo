@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  clasificarErrorSmtp, ultimaBarrera, enmascarar, codigoDeRespuesta, esRebote, bajaExplicita, decidirBaja, asuntoRespuesta, anonimizar,
+  clasificarErrorSmtp, ultimaBarrera, enmascarar, codigoDeRespuesta, esRebote, bajaExplicita, decidirBaja, asuntoRespuesta, anonimizar, elegirEjemplos,
 } from "../../worker/campanas/logica";
 
 const PIE = "\n\nSi no desea recibir más correos, responda indicando BAJA.";
@@ -78,5 +78,30 @@ describe("bajas", () => {
     expect(decidirBaja(c, { esBaja: true, confianza: 0.5, fuente: "gemini" })).toEqual({ registrar: false, posible: true });
     expect(decidirBaja(c, { esBaja: true, confianza: 0.6, fuente: "local" })).toEqual({ registrar: false, posible: true });
     expect(decidirBaja(c, { esBaja: false, confianza: 0.9, fuente: "gemini" })).toEqual({ registrar: false, posible: false });
+  });
+});
+
+describe("elegirEjemplos", () => {
+  const ej = (cliente: string, i = 0) => ({ cliente, respuesta: `resp ${i}` });
+  it("con pocos ejemplos los devuelve todos tal cual", () => {
+    const lista = [ej("uno"), ej("dos")];
+    expect(elegirEjemplos("lo que sea", lista)).toEqual(lista);
+  });
+  it("con cientos devuelve como mucho 10: los 3 últimos y los más parecidos", () => {
+    const lista = Array.from({ length: 300 }, (_, i) => ej(`correo generico numero ${i} sin relacion alguna`, i));
+    lista[200] = ej("necesitamos presupuesto del seguro decenal para una promocion de viviendas", 200);
+    lista[250] = ej("quiero saber las condiciones del seguro decenal en obra nueva", 250);
+    const r = elegirEjemplos("Buenas, nos interesa el seguro decenal de una promoción", lista);
+    expect(r).toHaveLength(10);
+    expect(r.slice(0, 3).map((x) => x.respuesta)).toEqual(["resp 0", "resp 1", "resp 2"]);
+    const respuestas = r.map((x) => x.respuesta);
+    expect(respuestas).toContain("resp 200");
+    expect(respuestas).toContain("resp 250");
+  });
+  it("sin coincidencias rellena por recencia y no repite ejemplos", () => {
+    const lista = Array.from({ length: 40 }, (_, i) => ej(`texto aleatorio ${i}`, i));
+    const r = elegirEjemplos("zzzz qqqq", lista);
+    expect(r.map((x) => x.respuesta)).toEqual(["resp 0", "resp 1", "resp 2", "resp 3", "resp 4", "resp 5", "resp 6", "resp 7", "resp 8", "resp 9"]);
+    expect(new Set(r).size).toBe(10);
   });
 });

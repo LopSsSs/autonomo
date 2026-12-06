@@ -96,6 +96,43 @@ export function asuntoRespuesta(asunto: string, pasaFiltro: (a: string) => boole
   return pasaFiltro(base) ? base.slice(0, 200) : "Re: tu consulta";
 }
 
+const PALABRAS_VACIAS = new Set([
+  "para", "pero", "como", "esta", "este", "estos", "estas", "esto", "esos", "esas", "aqui", "alli", "desde", "hasta", "sobre", "entre",
+  "tambien", "muy", "mas", "menos", "porque", "cuando", "donde", "quien", "cual", "todo", "toda", "todos", "todas", "tiene", "tienen",
+  "tengo", "tenemos", "puede", "pueden", "podemos", "hacer", "hola", "buenos", "buenas", "dias", "tardes", "gracias", "saludo", "saludos",
+  "cordial", "estimado", "estimada", "atentamente", "favor", "nuestro", "nuestra", "vuestro", "vuestra", "usted", "ustedes", "somos", "vamos",
+]);
+
+function palabrasClave(texto: string): Set<string> {
+  const limpio = String(texto || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  return new Set(limpio.split(/[^a-z0-9]+/).filter((p) => p.length >= 4 && !PALABRAS_VACIAS.has(p)));
+}
+
+/**
+ * De todos los ejemplos guardados (el más reciente primero) elige los que verá la IA para un correo concreto:
+ * los `recientes` últimos (para que siga tu estilo actual) y, hasta `max`, los más parecidos al correo que llega.
+ * Así puede haber cientos de ejemplos sin saturar a la IA: aprende sin tope y solo ve los que le sirven.
+ */
+export function elegirEjemplos<T extends { cliente: string }>(correo: string, ejemplos: T[], max = 10, recientes = 3): T[] {
+  if (ejemplos.length <= max) return ejemplos;
+  const elegidos = ejemplos.slice(0, recientes);
+  const resto = ejemplos.slice(recientes);
+  const claveCorreo = palabrasClave(correo);
+  const aparicion = new Map<string, number>();
+  const claves = resto.map((e) => {
+    const c = palabrasClave(e.cliente);
+    for (const p of c) aparicion.set(p, (aparicion.get(p) ?? 0) + 1);
+    return c;
+  });
+  const puntuados = resto.map((e, i) => {
+    let puntos = 0;
+    for (const p of claves[i] ?? []) if (claveCorreo.has(p)) puntos += 1 / (aparicion.get(p) ?? 1);
+    return { e, puntos, i };
+  });
+  puntuados.sort((a, b) => b.puntos - a.puntos || a.i - b.i);
+  return [...elegidos, ...puntuados.slice(0, max - elegidos.length).map((x) => x.e)];
+}
+
 /** Los ejemplos que aprende la IA no guardan teléfonos ni correos de otros clientes (podría repetirlos a otra persona). */
 export function anonimizar(t: string): string {
   return String(t || "")
