@@ -88,6 +88,8 @@ export interface GastoRecibido {
   afecto_actividad: boolean;
   tipo_retencion: TipoRetencion;
   es_bien_inversion: boolean;
+  /** Medio de pago: una dieta pagada en efectivo no es deducible. */
+  metodo_pago?: string | null;
   /** Si es ROI / inversión del sujeto pasivo, el motor autorrepercute el IVA. */
   operacion?: TipoOperacion;
   /** Desglose por tipo de IVA (tabla gastos_iva). Si falta se deduce de cuota_iva/base. */
@@ -406,6 +408,8 @@ export interface FilaAmortizacion {
 export type ModeloId = "303" | "130" | "111" | "115" | "390" | "347" | "100" | "190" | "180" | "349";
 
 export interface Plazo {
+  /** Último día para presentar domiciliando el pago (solo modelos con ingreso). */
+  finDomiciliacion?: FechaISO;
   modelo: ModeloId;
   descripcion: string;
   /** Periodo al que se refiere: "1T 2026", "Ejercicio 2025"… */

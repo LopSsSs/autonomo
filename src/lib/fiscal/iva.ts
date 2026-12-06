@@ -55,6 +55,20 @@ export function ivasDeGasto(g: GastoRecibido): GastoIVA[] {
 const esAutorepercutido = (g: GastoRecibido) =>
   g.operacion === "intracomunitaria_roi" || g.operacion === "inversion_sujeto_pasivo";
 
+/** Dieta pagada en efectivo: ni IRPF (art. 30.2.5.ª c LIRPF) ni IVA (art. 96.Uno.6.º LIVA). */
+export const esDietaEnEfectivo = (g: GastoRecibido) => g.categoria === "dietas" && g.metodo_pago === "efectivo";
+
+/** Cuotas (céntimos) que el autónomo se autorrepercute en un gasto ROI/ISP; sin tipo informado se aplica el 21 %. */
+export function lineasAutorepercutidas(g: GastoRecibido): { base: number; cuota: number }[] {
+  const lineas = ivasDeGasto(g);
+  const aut = lineas.length > 0 ? lineas : [{ iva_pct: 0, base: g.base_imponible, cuota: 0 }];
+  return aut.map((l) => ({ base: l.base, cuota: aCentimos(porcentaje(l.base, l.iva_pct > 0 ? l.iva_pct : 21)) }));
+}
+
+/** Importe (céntimos) desde el que un bien se declara como bien de inversión en IVA (art. 108.Dos LIVA). */
+const MINIMO_BIEN_INVERSION_IVA = 300506;
+const esBienInversionIva = (g: GastoRecibido) => g.es_bien_inversion && aCentimos(g.base_imponible) >= MINIMO_BIEN_INVERSION_IVA;
+
 /** Fusiona los desgloses de varios trimestres (usado por el 390). */
 export function fusionarDesgloses(listas: DesgloseIVA[][]): DesgloseIVA[] {
   const m = new Map<number, Acumulador>();
@@ -77,7 +91,8 @@ export function fusionarDesgloses(listas: DesgloseIVA[][]): DesgloseIVA[] {
  *   soportado   = Σ cuota_iva × deducible_pct/100, SOLO si factura completa ∧ iva_deducible ∧ afecto_actividad
  *   resultadoPrevio = repercutido − soportado
  *   si resultadoPrevio > 0 → se compensan cuotas de trimestres anteriores hasta agotarlas
- *   si resultadoPrevio < 0 → 1T-3T "a compensar"; 4T "a devolver" (saldo + cuotas pendientes)
+ *   si resultadoPrevio < 0 → "a compensar"
+ *   en el 4T con saldo negativo → "a devolver" salvo que se elija compensar; un saldo solo arrastrado, si se pide (art. 115.Uno LIVA)
  *
  * Los tickets simplificados NUNCA deducen IVA. Las rectificativas restan (importes negativos).
  * Si se pasa `periodo`, se filtran facturas y gastos a ese trimestre (útil para encadenar los 4).
@@ -138,19 +153,16 @@ export function modelo303(
     if (esAutorepercutido(g)) {
       // El proveedor no repercute IVA: el propio autónomo lo devenga y (si procede) lo deduce.
       // Se recorren TODAS las líneas de IVA del gasto; si la línea no trae tipo (el proveedor no repercute), se aplica el 21 %.
-      const lineas = ivasDeGasto(g);
-      const aut = lineas.length > 0 ? lineas : [{ iva_pct: 0, base: g.base_imponible, cuota: 0 }];
-      for (const linea of aut) {
-        const tipo = linea.iva_pct > 0 ? linea.iva_pct : 21;
-        const cuota = aCentimos(porcentaje(linea.base, tipo));
+      for (const linea of lineasAutorepercutidas(g)) {
+        const cuota = linea.cuota;
         autoBase += aCentimos(linea.base);
         autoCuota += cuota;
-        if (g.iva_deducible && g.afecto_actividad && g.tipo_documento === "factura_completa") {
+        if (g.iva_deducible && g.afecto_actividad && g.tipo_documento === "factura_completa" && !esDietaEnEfectivo(g)) {
           const ded = aCentimos(porcentaje(deCentimos(cuota), pct));
           autoDeducible += ded;
           autoBaseDeducible += aCentimos(r2((linea.base * pct) / 100));
           noDed.parcial += cuota - ded;
-          if (g.es_bien_inversion) cuotaBI += ded;
+          if (esBienInversionIva(g)) cuotaBI += ded;
         } else {
           noDed.sinDerecho += cuota;
         }
@@ -165,7 +177,7 @@ export function modelo303(
         noDed.tickets += cuota;
       } else if (!g.afecto_actividad) {
         noDed.noAfecto += cuota;
-      } else if (!g.iva_deducible || g.tipo_documento !== "factura_completa") {
+      } else if (!g.iva_deducible || g.tipo_documento !== "factura_completa" || esDietaEnEfectivo(g)) {
         noDed.sinDerecho += cuota;
       } else {
         const base = aCentimos(r2((deCentimos(aCentimos(iva.base)) * pct) / 100));
@@ -174,7 +186,7 @@ export function modelo303(
         a.base += base;
         a.cuota += ded;
         noDed.parcial += cuota - ded;
-        if (g.es_bien_inversion) cuotaBI += ded;
+        if (esBienInversionIva(g)) cuotaBI += ded;
       }
     }
   }
@@ -199,23 +211,21 @@ export function modelo303(
     resultado = previo - aplicada;
     pendientes = comp - aplicada;
     tipo = resultado > 0 ? "a_ingresar" : "cero";
-  } else if (previo < 0) {
-    if (periodo?.trimestre === 4 && (opciones.saldo4T ?? "devolver") === "devolver") {
-      resultado = previo - comp; // saldo del 4T + cuotas pendientes → devolución
-      pendientes = 0;
-      tipo = "a_devolver";
-      avisos.push("4T con saldo negativo: has elegido solicitar la devolución. Si prefieres dejarlo a compensar en el año siguiente, cámbialo en la pantalla.");
-    } else {
-      if (periodo?.trimestre === 4) avisos.push("4T con saldo negativo: has elegido compensarlo en el año siguiente (en lugar de solicitar la devolución).");
-      pendientes = comp - previo;
-      tipo = "a_compensar";
-    }
   } else {
-    tipo = "cero";
+    pendientes = comp - previo;
+    tipo = previo < 0 ? "a_compensar" : "cero";
   }
 
-  if (periodo?.trimestre === 4 && previo > 0 && pendientes > 0) {
-    avisos.push(`Tras compensar quedan ${r2(deCentimos(pendientes))} € de cuotas de trimestres anteriores sin aplicar: se compensan en el año siguiente (o puedes pedir su devolución en este 4T).`);
+  if (periodo?.trimestre === 4 && pendientes > 0) {
+    // Por defecto se devuelve el saldo de un 4T negativo. Un saldo solo arrastrado se devuelve si se pide expresamente.
+    if ((opciones.saldo4T ?? (previo < 0 ? "devolver" : "compensar")) === "devolver") {
+      resultado = -pendientes;
+      pendientes = 0;
+      tipo = "a_devolver";
+      avisos.push("4T con saldo a tu favor: se calcula como devolución. Si vas a dejarlo a compensar en el año siguiente, indícaselo a tu gestoría.");
+    } else {
+      avisos.push(`4T: quedan ${r2(deCentimos(pendientes))} € a tu favor que pasan a compensarse el año siguiente (en este 4T también puedes pedir su devolución).`);
+    }
   }
   if (noDed.tickets > 0) {
     avisos.push(`${r2(deCentimos(noDed.tickets))} € de IVA en tickets simplificados no son deducibles (solo factura completa con NIF).`);

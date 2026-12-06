@@ -143,6 +143,10 @@ export async function actualizarGasto(sb: Sb, p: EntradaActualizar): Promise<voi
       ? await sb.from("bienes_inversion").update(bien).eq("id", p.bienId)
       : await sb.from("bienes_inversion").insert(bien);
     if (errBien) throw clasificar(errBien, "No se pudo guardar el bien de inversión");
+  } else if (p.bienId) {
+    // Ya no es un bien: si quedara la ficha, el importe se deduciría como gasto y además se amortizaría.
+    const { error: errQuitar } = await sb.from("bienes_inversion").delete().eq("id", p.bienId);
+    if (errQuitar) throw clasificar(errQuitar, "No se pudo quitar el bien de inversión");
   }
 }
 

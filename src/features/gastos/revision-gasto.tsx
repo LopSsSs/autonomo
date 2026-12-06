@@ -17,7 +17,7 @@ import { actualizarGasto, buscarDuplicado, eliminarGasto, guardarGasto, nuevoUui
 import {
   cuotaDe, evaluarBorrador, exigeJustificacion, ivaDeducible, sincronizarBien, tipoDocumentoEfectivo, totalesBorrador,
 } from "./reglas";
-import { UMBRAL_BIEN_INVERSION } from "@/lib/fiscal/amortizacion";
+import { LIMITE_LIBRE_AMORTIZACION } from "@/lib/fiscal/amortizacion";
 
 export interface PropsRevision {
   onClose: () => void;
@@ -368,8 +368,8 @@ export function RevisionGasto(p: PropsRevision) {
       {b.bien && (
         <Seccion titulo="Alta como bien de inversión">
           <Caja tono="info" className="mb-3">
-            Equipos con base superior a {eur(UMBRAL_BIEN_INVERSION)}: al guardar se dará de alta en bienes de inversión para amortizarlos
-            (valor de adquisición = base imponible: {eur(t.base)}).
+            Equipos con base superior a {eur(LIMITE_LIBRE_AMORTIZACION)}: al guardar se dará de alta en bienes de inversión para amortizarlos
+            (valor de adquisición = base más el IVA que no puedas deducir).
           </Caja>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Descripción del bien" className="sm:col-span-2">

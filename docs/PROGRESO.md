@@ -95,3 +95,14 @@
   - Commit d948074 subido a main (deploy automático).
   - El estilo cristal pendiente (globals.css y HazLaser) se ha REVERTIDO y queda como estaba; copia en el scratchpad de la sesión.
   - Sin Resend/SMTP configurado: el email usa el respaldo mailto.
+
+## 06-12 noche · auditoría fiscal, segunda tanda (commit local, SIN push ni deploy)
+- Corregido: gasto IRPF con % distinto del de IVA; dieta en efectivo y kilometraje no deducen; devolución de saldo en el 4T si se pide;
+  cuotas a compensar y originales de rectificativas con 4 años de datos; exención del 130 el año de alta; RETA desde el mes de alta;
+  347 sin cuotas de autónomo, tasas ni no afectos; equipos > 300 € se amortizan (y se borra la ficha si dejan de serlo);
+  efectivo >= 1.000 € avisa sin bloquear; fechas de domiciliación; respuesta «Anulada», emparejamiento de lotes, errores XML locales e IDOtro de VERI*FACTU.
+- Verificación: tsc 0 · eslint 0 · vitest 501 · build OK.
+- Pendiente (migración o dato nuevo): F2 limitada a 400 €; bienes/servicios para 349 (S/I) y E5/E2; tipos F3/R2/R3/R4; subsanación S/X;
+  referencia catastral del 180; fecha de pago para 111/115; retención del 7 % en SQL; casillas completas y prorrata del 303/390;
+  amortización por días y tabla oficial; topes diarios de dietas; vista v_libro_expedidas y RPC modelo_303 antiguas.
+- Pendiente (gestoría): si las ventas propias con retención van en el 347; subclaves del 190.

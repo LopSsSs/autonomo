@@ -99,11 +99,76 @@ const nifNorm = (v: string | null | undefined) => (v ?? "").toUpperCase().replac
 const e = (ns: string, nombre: string, contenido: string) => `<${ns}:${nombre}>${contenido}</${ns}:${nombre}>`;
 const t = (nombre: string, valor: string) => e("sf", nombre, esc(valor));
 
-const PAISES_UE = new Set(["AT","BE","BG","CY","CZ","DE","DK","EE","FI","FR","GR","HR","HU","IE","IT","LT","LU","LV","MT","NL","PL","PT","RO","SE","SI","SK"]);
+/**
+ * Patrones VIES/AEAT de NIF-IVA comunitario indexados por CodigoPais ISO-3166-1 alpha-2 (CountryType2 del XSD).
+ * - Grecia usa CodigoPais ISO «GR» pero prefijo NIF-IVA «EL».
+ * - Irlanda del Norte (Protocolo IE/NI) usa CodigoPais ISO «GB» y prefijo NIF-IVA «XI».
+ * - España («ES») va por el elemento <sf:NIF>, nunca por <sf:IDOtro>.
+ */
+const PATRON_NIF_IVA: Record<string, RegExp> = {
+  AT: /^ATU\d{8}$/,
+  BE: /^BE[01]\d{9}$/,
+  BG: /^BG\d{9,10}$/,
+  CY: /^CY\d{8}[A-Z]$/,
+  CZ: /^CZ\d{8,10}$/,
+  DE: /^DE\d{9}$/,
+  DK: /^DK\d{8}$/,
+  EE: /^EE\d{9}$/,
+  FI: /^FI\d{8}$/,
+  FR: /^FR[A-Z0-9]{2}\d{9}$/,
+  GB: /^XI(\d{9}|\d{12}|(GD|HA)\d{3})$/,
+  GR: /^EL\d{9}$/,
+  HR: /^HR\d{11}$/,
+  HU: /^HU\d{8}$/,
+  IE: /^IE(\d{7}[A-Z]{1,2}|\d[A-Z0-9]\d{5}[A-Z])$/,
+  IT: /^IT\d{11}$/,
+  LT: /^LT(\d{9}|\d{12})$/,
+  LU: /^LU\d{8}$/,
+  LV: /^LV\d{11}$/,
+  MT: /^MT\d{8}$/,
+  NL: /^NL\d{9}B\d{2}$/,
+  PL: /^PL\d{10}$/,
+  PT: /^PT\d{9}$/,
+  RO: /^RO\d{2,10}$/,
+  SE: /^SE\d{12}$/,
+  SI: /^SI\d{8}$/,
+  SK: /^SK\d{10}$/,
+};
+
+/** Normaliza códigos de prefijo IVA no presentes en CountryType2 (EL → GR, XI → GB) al código ISO-2 del XSD. */
+export function normalizarCodigoPais(pais: string | null | undefined): string {
+  const p = (pais ?? "ES").toUpperCase().trim() || "ES";
+  if (p === "EL") return "GR";
+  if (p === "XI") return "GB";
+  return p;
+}
+
+/** Comprueba si el identificador (ya normalizado o en bruto) es un NIF-IVA comunitario válido para el país ISO dado. */
+export function esNifIvaComunitario(paisIso: string, id: string | null | undefined): boolean {
+  const patron = PATRON_NIF_IVA[normalizarCodigoPais(paisIso)];
+  return !!patron && patron.test(nifNorm(id));
+}
+
+/**
+ * Resuelve los campos de <sf:IDOtro> para destinatarios extranjeros:
+ * - CodigoPais siempre en ISO-2 (CountryType2: GR para Grecia, GB para Irlanda del Norte).
+ * - IDType = «02» (NIF-IVA) solo si el identificador es un NIF-IVA comunitario válido con su prefijo de país.
+ * - En caso contrario, IDType = «04» (documento oficial de identificación expedido por el país de residencia).
+ */
+export function resolverIdOtro(
+  paisReceptor: string | null | undefined,
+  idBruto: string | null | undefined,
+): { codigoPais: string; idType: "02" | "04"; id: string } {
+  const codigoPais = normalizarCodigoPais(paisReceptor);
+  const id = nifNorm(idBruto);
+  const idType = esNifIvaComunitario(codigoPais, id) ? "02" : "04";
+  return { codigoPais, idType, id };
+}
 
 /* ─────────────── Restricciones de tipos simples del XSD ─────────────── */
 const RE = {
   nif: /^[A-Z0-9]{9}$/,
+  pais: /^[A-Z]{2}$/,
   fecha: /^\d{2}-\d{2}-\d{4}$/,
   importe: /^(\+|-)?\d{1,12}(\.\d{0,2})?$/,
   tipo: /^\d{1,3}(\.\d{0,2})?$/,
@@ -245,12 +310,16 @@ export function xmlRegistroAlta(el: ElementoLote, sis: SistemaInformatico): stri
   const emisorNombre = recorta(limpio(d.emisor_nombre), 120);
   comprobar(p, emisorNombre.length > 0, "NombreRazonEmisor");
   const destNombre = recorta(limpio(d.receptor_nombre), 120);
-  const pais = (d.pais_receptor ?? "ES").toUpperCase().trim() || "ES";
+  const pais = normalizarCodigoPais(d.pais_receptor);
   const destId = nifNorm(d.receptor_nif);
   if (!sinDestinatario) {
     comprobar(p, destNombre.length > 0, "Nombre del destinatario");
-    if (pais === "ES") comprobar(p, RE.nif.test(destId), "NIF del destinatario (9 caracteres)");
-    else comprobar(p, destId.length >= 1 && destId.length <= 20, "Identificación del destinatario extranjero (1-20)");
+    if (pais === "ES") {
+      comprobar(p, RE.nif.test(destId), "NIF del destinatario (9 caracteres)");
+    } else {
+      comprobar(p, RE.pais.test(pais), "Código de país ISO-2 del destinatario");
+      comprobar(p, destId.length >= 1 && destId.length <= 20, "Identificación del destinatario extranjero (1-20)");
+    }
   }
   const dets = desglose(el.lineas);
   comprobar(p, dets.length >= 1 && dets.length <= 12, "Desglose: entre 1 y 12 detalles");
@@ -301,10 +370,11 @@ export function xmlRegistroAlta(el: ElementoLote, sis: SistemaInformatico): stri
     }
   }
   x += t("DescripcionOperacion", descripcionOperacion(el));
+  const otro = pais === "ES" ? null : resolverIdOtro(pais, destId);
   const idDest =
     pais === "ES"
       ? t("NIF", destId)
-      : e("sf", "IDOtro", t("CodigoPais", pais) + t("IDType", PAISES_UE.has(pais) ? "02" : "04") + t("ID", destId));
+      : e("sf", "IDOtro", t("CodigoPais", otro!.codigoPais) + t("IDType", otro!.idType) + t("ID", otro!.id));
   // F2/R5 (simplificadas): sin bloque Destinatarios.
   if (!sinDestinatario) x += e("sf", "Destinatarios", e("sf", "IDDestinatario", t("NombreRazon", destNombre) + idDest));
   x += e("sf", "Desglose", dets.map(xmlDetalle).join(""));

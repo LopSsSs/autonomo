@@ -51,10 +51,12 @@ describe("ticket simplificado", () => {
 });
 
 describe("efectivo", () => {
-  it("bloquea efectivo a partir de 1.000 €", () => {
+  it("avisa (sin bloquear) del efectivo a partir de 1.000 €", () => {
     const b = base({ metodo_pago: "efectivo", desglose: [{ iva_pct: 21, base: 826.45, cuota: 173.55 }] });
     expect(totalesBorrador(b).total).toBe(1000);
-    expect(evaluarBorrador(b, HOY).errores.some((e) => e.includes("efectivo"))).toBe(true);
+    const ev = evaluarBorrador(b, HOY);
+    expect(ev.errores).toEqual([]);
+    expect(ev.avisos.some((a) => a.includes("25 %"))).toBe(true);
   });
   it("permite efectivo por debajo de 1.000 €", () => {
     const b = base({ metodo_pago: "efectivo", desglose: [{ iva_pct: 21, base: 826.44, cuota: 173.55 }] });
@@ -75,9 +77,9 @@ describe("justificación de dietas y kilometraje", () => {
 
 describe("bien de inversión", () => {
   const equipo = (baseImp: number) => base({ categoria: "equipos", concepto: "Portátil", desglose: [{ iva_pct: 21, base: baseImp, cuota: Math.round(baseImp * 21) / 100 }] });
-  it("equipos con base > 3.005,06 € piden alta como bien de inversión", () => {
-    expect(necesitaBienInversion(equipo(3005.07))).toBe(true);
-    expect(necesitaBienInversion(equipo(3005.06))).toBe(false);
+  it("equipos con base > 300 € se amortizan (alta como bien)", () => {
+    expect(necesitaBienInversion(equipo(300.01))).toBe(true);
+    expect(necesitaBienInversion(equipo(300))).toBe(false);
     expect(necesitaBienInversion({ ...equipo(5000), categoria: "software" })).toBe(false);
   });
   it("sincronizarBien crea y retira el borrador del bien", () => {

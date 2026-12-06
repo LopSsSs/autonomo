@@ -18,6 +18,8 @@ import {
   modelo347,
   modelo349,
   modelo390,
+  ingresosProfesionales,
+  regla70,
   regla70Ejercicio,
   retencionesAcumuladas,
   type GastoRecibido,
@@ -48,9 +50,9 @@ export interface CuotaFila {
 }
 
 export interface DatosFiscales {
-  /** Facturas y rectificativas emitidas del año seleccionado y del anterior. */
+  /** Facturas y rectificativas emitidas del año seleccionado y de los cuatro anteriores. */
   facturas: FacturaLibro[];
-  /** Gastos validados del año seleccionado y del anterior. */
+  /** Gastos validados del año seleccionado y de los cuatro anteriores. */
   gastos: GastoConArchivo[];
   bienes: BienLibro[];
   /** Cuotas de autónomo del año seleccionado. */
@@ -63,6 +65,8 @@ export interface PerfilCalculo {
   directaSimplificada: boolean;
   dificilJustificacion: boolean;
   cuotaMensualReta: number;
+  /** Alta en la actividad (YYYY-MM-DD). */
+  fechaAltaActividad?: string | null;
 }
 
 export type OrigenRETA = "cuotas" | "gastos" | "perfil" | "ninguna";
@@ -122,8 +126,22 @@ export function cuotaRETAAcumulada(
   if (gastosCuota.length > 0) {
     return { importe: deCentimos(gastosCuota.reduce((s, g) => s + aCentimos(g.base_imponible), 0)), origen: "gastos" };
   }
-  if (perfil.cuotaMensualReta > 0) return { importe: deCentimos(aCentimos(perfil.cuotaMensualReta) * hastaMes), origen: "perfil" };
+  if (perfil.cuotaMensualReta > 0) {
+    // La estimación solo cuenta desde el mes del alta.
+    const alta = perfil.fechaAltaActividad ?? "";
+    const altaAnio = alta ? Number(alta.slice(0, 4)) : 0;
+    const desdeMes = altaAnio === anio ? Number(alta.slice(5, 7)) : 1;
+    const meses = altaAnio > anio ? 0 : Math.max(0, hastaMes - desdeMes + 1);
+    return { importe: deCentimos(aCentimos(perfil.cuotaMensualReta) * meses), origen: "perfil" };
+  }
   return { importe: 0, origen: "ninguna" };
+}
+
+/** Cuotas de IVA a compensar que llegan a `anio`, encadenando los cuatro ejercicios anteriores (plazo de caducidad). */
+function pendienteDeAniosAnteriores(facturas: FacturaLibro[], gastos: GastoRecibido[], anio: number, opciones: Pick<OpcionesCalculo, "saldo4T">): number {
+  let pendiente = 0;
+  for (let y = anio - 4; y < anio; y++) pendiente = modelo390(facturas, gastos, y, pendiente, { saldo4T: opciones.saldo4T }).pendienteCompensar;
+  return pendiente;
 }
 
 export function calcularFiscal(
@@ -143,13 +161,29 @@ export function calcularFiscal(
   const op303 = { saldo4T: opciones.saldo4T };
 
   /* ---- IVA: cadena de 303 con compensación entre trimestres ---- */
-  const previo = modelo390(facturas, gastos, anio - 1, 0, op303);
-  const pendienteAnioAnterior = previo.trimestres[3]?.tipoResultado === "a_devolver" ? 0 : previo.pendienteCompensar;
+  const pendienteAnioAnterior = pendienteDeAniosAnteriores(facturas, gastos, anio, op303);
   const m390 = modelo390(facturas, gastos, anio, pendienteAnioAnterior, op303);
   const m303 = m390.trimestres[trimestre - 1]!;
 
   /* ---- Regla del 70 % ---- */
   const r70 = regla70Ejercicio(facturas, anio);
+  // El año del alta se mira lo facturado en el propio periodo (art. 109 RIRPF). La exención solo alcanza a la actividad
+  // profesional: si además hay ingresos empresariales no se aplica y se avisa.
+  const esAnioDeAlta = perfil.fechaAltaActividad?.startsWith(`${anio}-`) === true;
+  const hayEmpresarial = facturas.some((f) => f.fecha.startsWith(`${anio}-`) && f.lineas.some((l) => l.profesional === false));
+  const regla70De = (t: Trimestre): ResultadoRegla70 => {
+    let r = r70.anterior;
+    if (esAnioDeAlta) {
+      const p = ingresosProfesionales(facturas.filter((f) => hastaTrimestre(f.fecha, anio, t)), anio);
+      r = regla70(p.total, p.conRetencion);
+    }
+    return hayEmpresarial ? { ...r, exento: false } : r;
+  };
+  const r70Periodo = regla70De(trimestre);
+  if (esAnioDeAlta && r70Periodo.exento) avisos.push("Año de alta: la exención del 130 (regla del 70 %) se calcula con lo facturado en el propio periodo.");
+  if (hayEmpresarial && (esAnioDeAlta || r70.anterior.exento)) {
+    avisos.push("Tienes ingresos empresariales además de profesionales: la exención del 70 % no se aplica automáticamente. Confirma el 130 con tu gestoría.");
+  }
 
   /* ---- IRPF: cadena de modelos 130 (acumulados) ---- */
   const retaT = (t: Trimestre) => cuotaRETAAcumulada(datos, perfil, anio, t);
@@ -165,7 +199,7 @@ export function calcularFiscal(
       retencionesSoportadas: retencionesAcumuladas(facturas, anio, t),
       pagosPrevios: pagos,
       dificilJustificacion: dificil,
-      regla70: r70.anterior,
+      regla70: regla70De(t),
       rendimientoNetoAnioAnterior: opciones.rendimientoNetoAnioAnterior,
     });
 
@@ -221,7 +255,7 @@ export function calcularFiscal(
     cuotaRETA: reta.importe,
     origenRETA: reta.origen,
     amortizaciones: amortizacionEjercicio(bienes, anio, trimestre * 3),
-    regla70: r70,
+    regla70: { ...r70, anterior: r70Periodo },
     modelo111: modelo111(gastos, { anio, trimestre }),
     modelo115: modelo115(gastos, { anio, trimestre }),
     modelo390: m390,
@@ -244,8 +278,7 @@ export type AlertaPanel347 = { origen: "ventas" | "compras"; nif: string; nombre
  */
 export function resumenPanelFiscal(datos: DatosFiscales, anio: number, trimestre: Trimestre, opciones: Pick<OpcionesCalculo, "saldo4T"> = {}): { iva303: number; alertas347: AlertaPanel347[] } {
   const { facturas } = aplicarSustituciones(datos.facturas);
-  const previo = modelo390(facturas, datos.gastos, anio - 1, 0, opciones);
-  const pendienteAnterior = previo.trimestres[3]?.tipoResultado === "a_devolver" ? 0 : previo.pendienteCompensar;
+  const pendienteAnterior = pendienteDeAniosAnteriores(facturas, datos.gastos, anio, opciones);
   const m303 = modelo390(facturas, datos.gastos, anio, pendienteAnterior, opciones).trimestres[trimestre - 1];
   const m347 = modelo347(facturas, datos.gastos, anio);
   const alertas347 = [...m347.declarables, ...m347.sinNif, ...m347.alertas].map((o) => ({

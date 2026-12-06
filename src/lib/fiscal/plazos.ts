@@ -80,18 +80,33 @@ export function ajustarInhabil(fecha: FechaISO): FechaISO {
  *   · 190 y 180: 1–31 de enero (resumen del ejercicio anterior)
  *   · 349: como el 303 en trimestral (1–20 de abril, julio y octubre; 4T 1–30 de enero). Si las entregas superan 50.000 €/trimestre es mensual
  *   · 100: 1 de abril – 30 de junio (la fecha de inicio real de la campaña varía cada año)
+ *
+ * Domiciliación bancaria (`finDomiciliacion`, solo modelos con ingreso: 303, 130, 111, 115 y 100), según
+ * el art. 3.2 y el Anexo II de la Orden EHA/1658/2009 (mod. Orden HAC/241/2025):
+ *   · Trimestrales con fin el día 20 (303, 130, 111, 115 en 1T–3T; 111 y 115 en 4T): día 15
+ *   · 303 y 130 del 4T (fin 30 de enero): 25 de enero
+ *   · 100 Renta (fin 30 de junio): 25 de junio
+ *   · Si el último día del plazo general de presentación (`finBruto`) es inhábil, el plazo de domiciliación se
+ *     amplía en el mismo número de días que el plazo general (art. 3.2 Orden EHA/1658/2009), manteniendo el
+ *     margen de 5 días naturales respecto a `fin`. No contempla festivos locales de Madrid ni ampliaciones
+ *     excepcionales del Calendario del Contribuyente de un ejercicio concreto.
  */
 export function calendarioAnio(anio: number): PlazoBase[] {
   const lista: PlazoBase[] = [];
-  const add = (modelo: ModeloId, periodo: string, inicio: FechaISO, finBruto: FechaISO) =>
-    lista.push({ modelo, descripcion: DESCRIPCION[modelo], periodo, inicio, fin: ajustarInhabil(finBruto) });
+  const add = (modelo: ModeloId, periodo: string, inicio: FechaISO, finBruto: FechaISO, domBruto?: FechaISO) => {
+    const fin = ajustarInhabil(finBruto);
+    const desplazamiento = diaEpoca(fin) - diaEpoca(finBruto);
+    const plazo: PlazoBase = { modelo, descripcion: DESCRIPCION[modelo], periodo, inicio, fin };
+    if (domBruto) plazo.finDomiciliacion = aISO(diaEpoca(domBruto) + desplazamiento);
+    lista.push(plazo);
+  };
 
   // 4T del año anterior (enero)
   const p4 = `4T ${anio - 1}`;
-  add("303", p4, iso(anio, 1, 1), iso(anio, 1, 30));
-  add("130", p4, iso(anio, 1, 1), iso(anio, 1, 30));
-  add("111", p4, iso(anio, 1, 1), iso(anio, 1, 20));
-  add("115", p4, iso(anio, 1, 1), iso(anio, 1, 20));
+  add("303", p4, iso(anio, 1, 1), iso(anio, 1, 30), iso(anio, 1, 25));
+  add("130", p4, iso(anio, 1, 1), iso(anio, 1, 30), iso(anio, 1, 25));
+  add("111", p4, iso(anio, 1, 1), iso(anio, 1, 20), iso(anio, 1, 15));
+  add("115", p4, iso(anio, 1, 1), iso(anio, 1, 20), iso(anio, 1, 15));
   add("390", `Ejercicio ${anio - 1}`, iso(anio, 1, 1), iso(anio, 1, 30));
   add("347", `Ejercicio ${anio - 1}`, iso(anio, 2, 1), iso(anio, 2, ultimoDiaMes(anio, 2)));
   add("190", `Ejercicio ${anio - 1}`, iso(anio, 1, 1), iso(anio, 1, 31));
@@ -106,10 +121,11 @@ export function calendarioAnio(anio: number): PlazoBase[] {
   ];
   for (const [t, mes] of trimestres) {
     for (const m of ["303", "130", "111", "115", "349"] as ModeloId[]) {
-      add(m, `${t}T ${anio}`, iso(anio, mes, 1), iso(anio, mes, 20));
+      const dom = m === "349" ? undefined : iso(anio, mes, 15);
+      add(m, `${t}T ${anio}`, iso(anio, mes, 1), iso(anio, mes, 20), dom);
     }
   }
-  add("100", `Ejercicio ${anio - 1}`, iso(anio, 4, 1), iso(anio, 6, 30));
+  add("100", `Ejercicio ${anio - 1}`, iso(anio, 4, 1), iso(anio, 6, 30), iso(anio, 6, 25));
   return lista;
 }
 

@@ -95,13 +95,30 @@ export type EstadoInterno = "aceptado" | "aceptado_con_errores" | "rechazado";
 export function estadoInterno(l: LineaRespuesta): { estado: EstadoInterno; codigo: string | null; descripcion: string | null } {
   if (l.duplicado && l.duplicado.estado) {
     const ya = l.duplicado.estado;
-    const estado: EstadoInterno = ya === "AceptadaConErrores" ? "aceptado_con_errores" : "aceptado";
+    const pet = l.duplicado.idPeticion ? `, petición ${l.duplicado.idPeticion}` : "";
+    const extra = l.duplicado.descripcion ? `: ${l.duplicado.descripcion}` : "";
+    if (ya === "Correcta") {
+      return {
+        estado: "aceptado",
+        codigo: null,
+        descripcion: `Ya constaba en la AEAT (${ya}${pet})${extra}`,
+      };
+    }
+    if (ya === "AceptadaConErrores") {
+      return {
+        estado: "aceptado_con_errores",
+        codigo: l.duplicado.codigo ?? l.codigo,
+        descripcion: `Ya constaba en la AEAT (${ya}${pet})${extra}`,
+      };
+    }
+    const descripcion =
+      ya === "Anulada"
+        ? `El registro ya consta como anulado en la AEAT${l.duplicado.idPeticion ? ` (petición ${l.duplicado.idPeticion})` : ""}${extra}`
+        : `Registro duplicado en la AEAT con estado no válido (${ya}${pet})${extra}`;
     return {
-      estado,
-      codigo: estado === "aceptado" ? null : (l.duplicado.codigo ?? l.codigo),
-      descripcion:
-        `Ya constaba en la AEAT (${ya}${l.duplicado.idPeticion ? `, petición ${l.duplicado.idPeticion}` : ""})` +
-        (l.duplicado.descripcion ? `: ${l.duplicado.descripcion}` : ""),
+      estado: "rechazado",
+      codigo: l.duplicado.codigo ?? l.codigo,
+      descripcion,
     };
   }
   if (l.estado === "Correcto") return { estado: "aceptado", codigo: null, descripcion: null };

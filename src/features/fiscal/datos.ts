@@ -1,6 +1,7 @@
 /**
- * Carga de datos fiscales desde Supabase (solo lectura, por RLS). Se traen el año seleccionado y el
- * anterior: el anterior alimenta la regla del 70 % y las cuotas de IVA pendientes de compensar.
+ * Carga de datos fiscales desde Supabase (solo lectura, por RLS). Se traen el año seleccionado y los
+ * cuatro anteriores: alimentan la regla del 70 %, las cuotas de IVA a compensar (4 años, art. 99.Cinco LIVA)
+ * y las facturas originales de las rectificativas por sustitución.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BienLibro, FacturaLibro } from "@/lib/export";
@@ -59,6 +60,7 @@ type GastoFila = {
   afecto_actividad: boolean;
   tipo_retencion: TipoRetencion;
   es_bien_inversion: boolean;
+  metodo_pago: string | null;
   archivo_path: string | null;
 };
 type GastoIvaFila = { gasto_id: string; iva_pct: number; base: number; cuota: number };
@@ -77,7 +79,7 @@ type BienFila = {
 };
 
 export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string, anio: number): Promise<DatosFiscales> {
-  const desde = `${anio - 1}-01-01`;
+  const desde = `${anio - 4}-01-01`;
   const hasta = `${anio}-12-31`;
 
   const [docs, gastosFilas, epigrafes, bienesFilas, cuotasFilas] = await Promise.all([
@@ -89,7 +91,7 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
     ),
     traerTodo<GastoFila & { gastos_iva: Omit<GastoIvaFila, "gasto_id">[] | null }>((d, h) =>
       sb.from("gastos")
-        .select("id,fecha,proveedor_nif,proveedor_nombre,numero_factura,tipo_documento,categoria,base_imponible,cuota_iva,recargo_eq,retencion_irpf,total,deducible_pct,deducible_irpf_pct,operacion,iva_deducible,afecto_actividad,tipo_retencion,es_bien_inversion,archivo_path,gastos_iva(iva_pct,base,cuota)")
+        .select("id,fecha,proveedor_nif,proveedor_nombre,numero_factura,tipo_documento,categoria,base_imponible,cuota_iva,recargo_eq,retencion_irpf,total,deducible_pct,deducible_irpf_pct,operacion,iva_deducible,afecto_actividad,tipo_retencion,es_bien_inversion,metodo_pago,archivo_path,gastos_iva(iva_pct,base,cuota)")
         .eq("empresa_id", empresaId).eq("validado", true).gte("fecha", desde).lte("fecha", hasta).order("id").range(d, h),
     ),
     traerTodo<{ id: string; tipo: string }>((d, h) => sb.from("epigrafes_iae").select("id,tipo").eq("empresa_id", empresaId).order("id").range(d, h)),
@@ -171,6 +173,7 @@ export async function cargarDatosFiscales(sb: SupabaseClient, empresaId: string,
     afecto_actividad: g.afecto_actividad,
     tipo_retencion: g.tipo_retencion,
     es_bien_inversion: g.es_bien_inversion,
+    metodo_pago: g.metodo_pago,
     ivas: ivasPorGasto.get(g.id) ?? [],
     archivo_path: g.archivo_path,
   }));

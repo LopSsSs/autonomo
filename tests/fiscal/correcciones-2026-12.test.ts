@@ -41,8 +41,8 @@ describe("doble % deducible IVA / IRPF", () => {
   it("turismo: IVA 50 %, IRPF 0 % → no hay gasto IRPF", () => {
     expect(gastoDeducibleIRPF(gasto("2026-03-01", 100, 21, { deducible_pct: 50, deducible_irpf_pct: 0 }))).toBe(0);
   });
-  it("IRPF 30 % con IVA 100 %: (121 × 30 %) − 21 = 15,30", () => {
-    expect(gastoDeducibleIRPF(gasto("2026-03-01", 100, 21, { deducible_pct: 100, deducible_irpf_pct: 30 }))).toBe(15.3);
+  it("IRPF 30 % con IVA 100 %: el IVA recuperado no resta de la base → 30", () => {
+    expect(gastoDeducibleIRPF(gasto("2026-03-01", 100, 21, { deducible_pct: 100, deducible_irpf_pct: 30 }))).toBe(30);
   });
 });
 

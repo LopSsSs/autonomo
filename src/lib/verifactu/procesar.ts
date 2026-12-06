@@ -68,13 +68,50 @@ export async function procesarLote(lote: Lote, o: OpcionesCola): Promise<Resumen
   const resumen: ResumenLote = { empresa_id: lote.empresa_id, entorno: lote.entorno, registros: ids.length, resultado: "error" };
 
   let peticion: string | null = null;
-  let xmls: { registro_id: string; xml: string }[] = [];
+  const xmls: { registro_id: string; xml: string }[] = [];
   try {
     if (!lote.certificado?.cifrado) throw new ErrorCertificado("No hay certificado electrónico configurado");
     const fallosProductor = problemasProductor(lote.entorno, o.env);
     if (fallosProductor.length) throw new Error(`Configuración del productor incompleta: ${fallosProductor.join("; ")}`);
     const sis = sistemaInformatico(lote.empresa.numero_instalacion, o.env);
-    xmls = lote.registros.map((el) => ({ registro_id: el.registro.id, xml: el.registro.xml ?? xmlRegistro(el, sis) }));
+    if (!/^[A-Z0-9]{9}$/.test(sis.nif) || sis.numeroInstalacion.length < 1 || sis.numeroInstalacion.length > 100) {
+      throw new Error("Configuración del sistema informático no válida (NIF del productor o número de instalación)");
+    }
+    const invalidos: { registro_id: string; estado: "rechazado"; codigo: string; descripcion: string }[] = [];
+    for (const el of lote.registros) {
+      if (el.registro.xml) {
+        xmls.push({ registro_id: el.registro.id, xml: el.registro.xml });
+        continue;
+      }
+      try {
+        xmls.push({ registro_id: el.registro.id, xml: xmlRegistro(el, sis) });
+      } catch (err) {
+        if (err instanceof ErrorValidacionXml) {
+          invalidos.push({
+            registro_id: el.registro.id,
+            estado: "rechazado",
+            codigo: "VALIDACION_XML",
+            descripcion: err.message,
+          });
+        } else {
+          throw err;
+        }
+      }
+    }
+    if (invalidos.length > 0) {
+      const msg =
+        invalidos.length === 1
+          ? invalidos[0].descripcion
+          : `${invalidos.length} registros no cumplen el esquema de la AEAT: ${invalidos[0].descripcion}`;
+      // Los registros con ErrorValidacionXml local pasan a «rechazado» (estado existente en 0008/0010) para no
+      // reintentarse eternamente ni bloquear la cadena. No se envía SOAP en esta pasada para evitar grabar un CSV
+      // de la AEAT en registros no remitidos; los registros válidos restantes vuelven a «pendiente».
+      await llamar(o.rpc, "vf_lote_resultado", {
+        p_token: o.token,
+        p: { ...base, duracion_ms: null, peticion_xml: null, error: msg, xmls: [], lineas: invalidos },
+      });
+      return { ...resumen, rechazados: invalidos.length, error: msg };
+    }
     peticion = sobreSoap(xmlRegFactu({ nif: lote.empresa.nif, nombre: lote.empresa.nombre }, xmls.map((x) => x.xml)));
     const material = descifrarMaterial(lote.certificado.cifrado, o.claveCert);
 
@@ -91,14 +128,19 @@ export async function procesarLote(lote: Lote, o: OpcionesCola): Promise<Resumen
       });
       return { ...resumen, error: msg };
     }
-    // Correspondencia línea de respuesta → registro: (operación, número de factura)
-    const clave = (op: string, num: string) => `${op}|${num}`;
-    const porClave = new Map(
-      lote.registros.map((el) => [clave(el.registro.tipo === "alta" ? "Alta" : "Anulacion", el.registro.num_serie), el.registro.id]),
-    );
+    // Correspondencia línea de respuesta → registro: (operación, número, fecha) con cola FIFO para no colisionar
+    // cuando dos registros del lote comparten operación y número (distinta fecha o subsanación en el mismo lote).
+    const clave = (op: string, num: string, fecha: string) => `${op}|${num}|${fecha}`;
+    const colas = new Map<string, string[]>();
+    for (const el of lote.registros) {
+      const k = clave(el.registro.tipo === "alta" ? "Alta" : "Anulacion", el.registro.num_serie, el.registro.fecha_expedicion);
+      const cola = colas.get(k);
+      if (cola) cola.push(el.registro.id);
+      else colas.set(k, [el.registro.id]);
+    }
     const lineas = r.lineas
       .map((l) => {
-        const id = porClave.get(clave(l.operacion, l.numSerie));
+        const id = colas.get(clave(l.operacion, l.numSerie, l.fecha))?.shift();
         if (!id) return null;
         const est = estadoInterno(l);
         return { registro_id: id, estado: est.estado, codigo: est.codigo, descripcion: est.descripcion };

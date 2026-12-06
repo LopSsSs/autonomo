@@ -63,6 +63,7 @@ export default function FiscalView() {
       directaSimplificada: (perfil?.estimacion_irpf ?? "directa_simplificada") === "directa_simplificada",
       dificilJustificacion: perfil?.gastos_dificil_justificacion ?? true,
       cuotaMensualReta: Number(perfil?.cuota_mensual_reta ?? 0) || 0,
+      fechaAltaActividad: perfil?.fecha_alta_actividad ?? null,
     }),
     [autonomo, perfil],
   );

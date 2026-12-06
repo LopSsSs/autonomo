@@ -79,7 +79,7 @@ export function ModalCobro({
         <Field label="Fecha del cobro">
           <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
         </Field>
-        <Field label="Medio de pago" className="sm:col-span-2" hint={efectivoAlto ? "Atención: la ley prohíbe cobros en efectivo de 1.000 € o más; la base de datos lo rechazará." : undefined}>
+        <Field label="Medio de pago" className="sm:col-span-2" hint={efectivoAlto ? "Atención: la ley prohíbe cobros en efectivo de 1.000 € o más (sanción del 25 %). Puedes registrarlo, pero consúltalo." : undefined}>
           <Select value={medio} onChange={(e) => setMedio(e.target.value as MedioPago)}>
             {(Object.keys(MEDIO_PAGO_LABEL) as MedioPago[]).map((m) => <option key={m} value={m}>{MEDIO_PAGO_LABEL[m]}</option>)}
           </Select>

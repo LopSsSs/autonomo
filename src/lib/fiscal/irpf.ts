@@ -1,5 +1,5 @@
 import { r2 } from "@/lib/utils";
-import { ivasDeGasto } from "./iva";
+import { esDietaEnEfectivo, ivasDeGasto, lineasAutorepercutidas } from "./iva";
 import type {
   Entrada100,
   Entrada130,
@@ -104,23 +104,29 @@ export function retencionesAcumuladas(facturas: FacturaEmitida[], anio: number, 
  *   · `deducible_irpf_pct`  → parte del gasto que se acepta en IRPF (turismo 0 %, suministros 30 % × m² …);
  *                             si no se informa vale lo mismo que `deducible_pct`.
  *
- *   gasto IRPF = (base + recargo + IVA) × %IRPF − IVA que sí se recupera en el 303
+ *   gasto IRPF = (base + recargo) × %IRPF + máx(0, IVA × %IRPF − IVA recuperado en el 303)
  *
- * Así, con el mismo % en ambos y factura completa queda (base + recargo) × %; en un ticket (IVA no recuperable) el IVA
- * forma parte del gasto; y si el IRPF acepta menos que el IVA no sale un gasto negativo (mínimo 0).
- * Es 0 si no está afecto a la actividad, si es un bien de inversión (se amortiza) o si es la cuota de autónomos
- * (se computa aparte como `cuotaRETA`). El IVA autorrepercutido (ROI/ISP) se recupera íntegro y no cuenta como gasto.
+ * El IVA que se recupera nunca resta de la base: con factura completa queda (base + recargo) × %IRPF; si el IVA no es
+ * recuperable (ticket, autorrepercutido sin derecho) la parte afecta forma parte del gasto.
+ * Es 0 si no está afecto a la actividad, si es un bien de inversión (se amortiza), si es la cuota de autónomos
+ * (se computa aparte como `cuotaRETA`), si es una dieta pagada en efectivo o un kilometraje por tarifa (salvo que
+ * se informe a mano un % de IRPF, p. ej. reembolsos a empleados).
  */
 export function gastoDeducibleIRPF(g: GastoRecibido): number {
   if (!g.afecto_actividad || g.es_bien_inversion || g.categoria === "cuota_autonomo") return 0;
+  if (esDietaEnEfectivo(g)) return 0;
+  if (g.categoria === "kilometraje" && (g.deducible_irpf_pct === null || g.deducible_irpf_pct === undefined)) return 0;
   const autorepercutido = g.operacion === "intracomunitaria_roi" || g.operacion === "inversion_sujeto_pasivo";
-  const cuotaIva = autorepercutido ? 0 : ivasDeGasto(g).reduce((s, i) => s + aCentimos(i.cuota), 0);
+  const cuotaIva = autorepercutido
+    ? lineasAutorepercutidas(g).reduce((s, l) => s + l.cuota, 0)
+    : ivasDeGasto(g).reduce((s, i) => s + aCentimos(i.cuota), 0);
   const ivaRecuperable = g.iva_deducible && g.tipo_documento === "factura_completa";
   const pctIva = Math.min(100, Math.max(0, g.deducible_pct));
   const pctIrpf = Math.min(100, Math.max(0, g.deducible_irpf_pct ?? g.deducible_pct));
-  const bruto = aCentimos(g.base_imponible) + aCentimos(g.recargo_eq) + cuotaIva;
+  const base = aCentimos(g.base_imponible) + aCentimos(g.recargo_eq);
   const ivaRecuperado = ivaRecuperable ? Math.round((cuotaIva * pctIva) / 100) : 0;
-  return deCentimos(Math.max(0, Math.round((bruto * pctIrpf) / 100) - ivaRecuperado));
+  const ivaComoGasto = Math.max(0, Math.round((cuotaIva * pctIrpf) / 100) - ivaRecuperado);
+  return deCentimos(Math.round((base * pctIrpf) / 100) + ivaComoGasto);
 }
 
 /** Gastos deducibles (sin RETA ni amortizaciones) del año hasta el trimestre. */

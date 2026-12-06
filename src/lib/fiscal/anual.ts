@@ -85,7 +85,8 @@ export const ALERTA_347_PCT = 80;
 const UMBRAL_C = Math.round(UMBRAL_347 * 100);
 
 export function estadoUmbral347(total: number, inclusivo = false): EstadoUmbral347 {
-  const c = aCentimos(total);
+  // En valor absoluto: un saldo neto de devoluciones que supere el umbral también se declara.
+  const c = Math.abs(aCentimos(total));
   if (inclusivo ? c >= UMBRAL_C : c > UMBRAL_C) return "supera";
   if (c * 100 >= UMBRAL_C * ALERTA_347_PCT) return "cerca";
   return "por_debajo";
@@ -94,9 +95,10 @@ export function estadoUmbral347(total: number, inclusivo = false): EstadoUmbral3
 type Acc347 = { clave: ClaveOperacion347; nif: string; nombre: string; t: [number, number, number, number] };
 
 /**
- * MODELO 347 (operaciones con terceros ≥ 3.005,06 € anuales, IVA incluido):
+ * MODELO 347 (operaciones con terceros que superen 3.005,06 € anuales, IVA incluido):
  *   · clave B (ventas): Σ (base + IVA + recargo) de facturas y rectificativas emitidas; sin retención de IRPF.
- *   · clave A (compras): Σ (base + IVA + recargo) de los gastos validados.
+ *   · clave A (compras): Σ (base + IVA + recargo) de los gastos validados afectos a la actividad; sin cuotas de autónomo
+ *     ni impuestos y tasas (art. 33.2.a y b RD 1065/2007).
  * Se excluyen: alquileres con retención (van en el modelo 180), compras con retención a profesionales o trabajadores
  * (van en el modelo 190) y entregas/adquisiciones intracomunitarias (modelo 349) — art. 33.2.i RD 1065/2007.
  * Las ventas propias con retención NO se excluyen: es el cliente quien las declara en su 190 y su 347 es otra declaración;
@@ -137,6 +139,7 @@ export function modelo347(
   }
   for (const g of gastos) {
     if (g.tipo_retencion !== "ninguna" || g.operacion === "intracomunitaria_roi") continue;
+    if (!g.afecto_actividad || g.categoria === "cuota_autonomo" || g.categoria === "impuestos_tasas") continue;
     const importe = aCentimos(g.base_imponible) + aCentimos(g.cuota_iva) + aCentimos(g.recargo_eq);
     sumar("A", g.proveedor_nif, g.proveedor_nombre, g.fecha, deCentimos(importe));
   }

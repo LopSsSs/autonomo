@@ -1,6 +1,9 @@
 import type { BienInversion, FilaAmortizacion } from "./types";
 import { aCentimos, deCentimos, partesFecha } from "./util";
 
+/** Bienes de hasta este valor pueden deducirse de una vez (libertad de amortización, art. 12.3.e LIS); los demás se amortizan. */
+export const LIMITE_LIBRE_AMORTIZACION = 300;
+
 /** Importe a partir del cual un bien es de inversión (IVA y amortización), salvo que su vida útil supere 1 año. */
 export const UMBRAL_BIEN_INVERSION = 3005.06;
 

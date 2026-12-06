@@ -2,7 +2,7 @@
  * Reglas de negocio del formulario de gastos (puras, sin red ni DOM). La base de datos impone las básicas
  * (trigger `trg_gasto_reglas`); aquí se anticipan y se añaden avisos fiscales antes de guardar.
  */
-import { UMBRAL_BIEN_INVERSION } from "@/lib/fiscal/amortizacion";
+import { LIMITE_LIBRE_AMORTIZACION } from "@/lib/fiscal/amortizacion";
 import { normalizarNif, validarNif } from "@/lib/nif";
 import {
   TIPOS_IVA,
@@ -45,7 +45,7 @@ export const ivaDeducible = (b: Pick<BorradorGasto, "tipo_documento" | "nif_rece
   tipoDocumentoEfectivo(b) !== "ticket_simplificado";
 
 export function necesitaBienInversion(b: Pick<BorradorGasto, "categoria" | "desglose" | "recargo_eq" | "retencion_irpf">): boolean {
-  return b.categoria === "equipos" && totalesBorrador(b).base > UMBRAL_BIEN_INVERSION;
+  return b.categoria === "equipos" && totalesBorrador(b).base > LIMITE_LIBRE_AMORTIZACION;
 }
 
 export const exigeJustificacion = (c: CategoriaGasto) => c === "dietas" || c === "kilometraje";
@@ -85,9 +85,6 @@ export function evaluarBorrador(b: BorradorGasto, hoyISO: string): Evaluacion {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b.fecha)) errores.push("Indica la fecha del gasto.");
   else if (b.fecha > hoyISO) avisos.push("La fecha del gasto es posterior a hoy: revísala.");
   if (t.total <= 0) errores.push("El importe total debe ser mayor que 0.");
-  if (b.metodo_pago === "efectivo" && t.total >= LIMITE_EFECTIVO) {
-    errores.push(`Pago en efectivo de ${eur(t.total)}: el límite legal es menos de ${eur(LIMITE_EFECTIVO)}. Cambia el medio de pago.`);
-  }
   if (exigeJustificacion(b.categoria) && b.justificacion.trim() === "") {
     errores.push("Dietas y kilometraje exigen justificación: motivo, lugar y fecha del desplazamiento.");
   }
@@ -118,7 +115,7 @@ export function evaluarBorrador(b: BorradorGasto, hoyISO: string): Evaluacion {
   if (b.tipo_retencion !== "ninguna" && t.retencion === 0) avisos.push("Has elegido un tipo de retención pero el importe retenido es 0.");
   if (!b.afecto_actividad) avisos.push("Gasto no afecto a la actividad: no será deducible.");
   if (necesitaBienInversion(b)) {
-    avisos.push(`Equipos con base superior a ${eur(UMBRAL_BIEN_INVERSION)}: se dará de alta como bien de inversión (amortización).`);
+    avisos.push(`Equipos con base superior a ${eur(LIMITE_LIBRE_AMORTIZACION)}: no se deducen de golpe, se dan de alta como bien y se amortizan.`);
   }
   if (b.metodo_pago === "efectivo" && t.total < LIMITE_EFECTIVO && t.total >= 600) {
     avisos.push("Pago en efectivo: recuerda que el límite legal es de menos de 1.000 € por operación.");
@@ -128,6 +125,9 @@ export function evaluarBorrador(b: BorradorGasto, hoyISO: string): Evaluacion {
       "Dietas (art. 30.2.5.ª c LIRPF y art. 9 RIRPF): solo es deducible la manutención en establecimientos de restauración y hostelería, pagada con medio electrónico, en un desplazamiento distinto de tu municipio, hasta 26,67 €/día en España (53,34 € con pernocta) y 48,08 €/91,35 € en el extranjero. El exceso y los pagos en efectivo no son deducibles.",
     );
     if (b.metodo_pago === "efectivo") avisos.push("Dieta pagada en efectivo: NO es deducible (exige pago con tarjeta u otro medio electrónico).");
+  }
+  if (b.categoria === "seguros") {
+    avisos.push("Si es un seguro médico (tú, cónyuge e hijos menores de 25 que convivan), en IRPF solo se deducen 500 € por persona y año (1.500 € con discapacidad): indica el % de IRPF que corresponda.");
   }
   if (b.categoria === "kilometraje") {
     avisos.push(
@@ -225,6 +225,7 @@ export function filaGasto(b: BorradorGasto) {
     afecto_actividad: b.afecto_actividad,
     epigrafe_id: b.epigrafe_id,
     tipo_retencion: tipoRet,
+    es_bien_inversion: necesitaBienInversion(b),
     justificacion: b.justificacion.trim() || null,
     notas: b.notas.trim() || null,
     validado: b.validado,
@@ -244,7 +245,8 @@ export function filaBien(b: BorradorGasto, empresaId: string, gastoId: string) {
     gasto_id: gastoId,
     descripcion: b.bien.descripcion.trim(),
     fecha_adquisicion: b.fecha,
-    valor_adquisicion: t.base,
+    // El IVA que no se puede deducir forma parte del valor que se amortiza.
+    valor_adquisicion: r2(t.base + t.recargo + t.cuota - (ivaDeducible(b) ? cuotaDe(t.cuota, b.deducible_pct) : 0)),
     valor_residual: r2(b.bien.valor_residual || 0),
     vida_util_anios: Math.round(b.bien.vida_util_anios),
     coef_amortizacion_pct: b.bien.coef_amortizacion_pct,

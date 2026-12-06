@@ -19,7 +19,7 @@ function CuentaAtras({ p }: { p: Plazo }) {
           <span className="text-sm font-medium">{p.periodo}</span>
         </div>
         <div className="mt-0.5 text-xs text-muted-foreground">
-          {p.descripcion} · {p.estado === "proximo" ? `abre el ${fechaES(p.inicio)} · ` : ""}hasta el {fechaES(p.fin)}
+          {p.descripcion} · {p.estado === "proximo" ? `abre el ${fechaES(p.inicio)} · ` : ""}hasta el {fechaES(p.fin)}{p.finDomiciliacion ? ` · domiciliando, hasta el ${fechaES(p.finDomiciliacion)}` : ""}
         </div>
       </div>
       <Badge tone={tono}>{textoDias(p.diasRestantes)}</Badge>

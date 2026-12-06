@@ -98,7 +98,7 @@ export function ModalPago({
             <Field
               label="Medio de pago"
               className="sm:col-span-2"
-              hint={efectivoAlto ? "Atención: la ley prohíbe cobros en efectivo de 1.000 € o más; la base de datos lo rechazará." : undefined}
+              hint={efectivoAlto ? "Atención: la ley prohíbe cobros en efectivo de 1.000 € o más (sanción del 25 %). Puedes registrarlo, pero consúltalo." : undefined}
             >
               <Select value={medio} onChange={(e) => setMedio(e.target.value as MedioPago)}>
                 {MEDIOS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
