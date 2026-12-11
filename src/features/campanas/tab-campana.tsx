@@ -90,6 +90,7 @@ export function TabCampana({
   const [ocupadoAccion, setOcupadoAccion] = React.useState<AccionCampana | null>(null);
   const [ocupadoEnvioId, setOcupadoEnvioId] = React.useState<string | null>(null);
   const [confirmarDetener, setConfirmarDetener] = React.useState(false);
+  const [verCorreos, setVerCorreos] = React.useState(false);
   // Tope por hora mientras se arrastra la barra (null = el guardado en la campaña).
   const [topeEdit, setTopeEdit] = React.useState<number | null>(null);
   const [ahora, setAhora] = React.useState<Date>(() => new Date());
@@ -430,6 +431,11 @@ export function TabCampana({
                       Detener
                     </Button>
                   )}
+                  {(resumen?.enviados ?? 0) + (resumen?.simulados ?? 0) > 0 && (
+                    <Button icon={<MailCheck className="h-4 w-4" />} onClick={() => setVerCorreos(true)}>
+                      Ver correos
+                    </Button>
+                  )}
                 </div>
               </SoloEscritura>
             </div>
@@ -670,6 +676,10 @@ export function TabCampana({
         </div>
       )}
 
+      {verCorreos && campana && (
+        <ModalCorreosEnviados campanaId={campana.id} onClose={() => setVerCorreos(false)} />
+      )}
+
       <Modal
         open={confirmarDetener}
         onClose={() => { if (!ocupadoAccion) setConfirmarDetener(false); }}
@@ -696,6 +706,64 @@ export function TabCampana({
         </p>
       </Modal>
     </div>
+  );
+}
+
+type CorreoEnviado = Pick<EnvioCampana, "id" | "email" | "nombre" | "empresa_nombre" | "asunto" | "cuerpo" | "enviado_at">;
+
+/** Los correos que ya salieron en la campaña, con su texto tal y como se envió (solo lectura). */
+function ModalCorreosEnviados({ campanaId, onClose }: { campanaId: string; onClose: () => void }) {
+  const sb = useSupabase();
+  const [correos, setCorreos] = React.useState<CorreoEnviado[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let vigente = true;
+    void (async () => {
+      const { data, error: err } = await sb
+        .from("campana_envios")
+        .select("id,email,nombre,empresa_nombre,asunto,cuerpo,enviado_at")
+        .eq("campana_id", campanaId)
+        .in("estado", ["enviado", "simulado"])
+        .order("enviado_at", { ascending: false })
+        .limit(100);
+      if (!vigente) return;
+      if (err) setError(errMsg(err));
+      else setCorreos((data ?? []) as CorreoEnviado[]);
+    })();
+    return () => { vigente = false; };
+  }, [sb, campanaId]);
+
+  return (
+    <Modal open onClose={onClose} title="Correos enviados">
+      {error ? (
+        <ErrorBox message={error} />
+      ) : correos === null ? (
+        <div className="grid place-items-center py-8">
+          <Spinner className="h-6 w-6" />
+        </div>
+      ) : correos.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Todavía no se ha enviado ningún correo.</p>
+      ) : (
+        <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+          {correos.map((c, i) => (
+            <details key={c.id} open={i === 0} className="rounded-2xl border border-white/10 bg-black/25 px-4 py-3">
+              <summary className="cursor-pointer text-sm">
+                <span className="font-semibold">{c.nombre || c.empresa_nombre || c.email}</span>
+                <span className="block break-words text-xs text-muted-foreground">
+                  {c.email} · {horaMadrid(c.enviado_at)}
+                </span>
+              </summary>
+              <p className="mt-3 text-xs font-medium text-orange-200">{c.asunto}</p>
+              <div className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{c.cuerpo}</div>
+            </details>
+          ))}
+          {correos.length === 100 && (
+            <p className="px-2 text-xs text-muted-foreground">Se muestran los 100 últimos.</p>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 }
 

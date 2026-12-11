@@ -314,7 +314,7 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <ul className="grid content-start gap-3">
+          <ul className="grid min-w-0 grid-cols-1 content-start gap-3">
             {visibles.map((r) => {
               const activa = seleccionada?.id === r.id;
               const etClas = ETIQUETA_CLASIFICACION[r.clasificacion];
@@ -341,7 +341,7 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
                       </div>
                     </div>
                     {r.asunto && <div className="mt-1.5 truncate text-xs font-medium text-foreground/90">{r.asunto}</div>}
-                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{r.texto || "(Sin texto)"}</p>
+                    <p className="mt-1 line-clamp-2 break-words text-sm text-muted-foreground">{r.texto || "(Sin texto)"}</p>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {r.propuesta_estado === "pedida" && <Badge tone="warn">IA escribiendo…</Badge>}
                       {r.propuesta_estado === "lista" && !r.aprobada_texto && !r.enviada_at && (
@@ -359,7 +359,7 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
           </ul>
 
           {seleccionada && (
-            <Panel className="h-fit space-y-4">
+            <Panel className="h-fit min-w-0 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="text-lg font-semibold">{seleccionada.de_nombre || seleccionada.de_email}</h2>
