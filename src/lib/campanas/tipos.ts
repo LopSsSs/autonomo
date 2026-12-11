@@ -28,6 +28,8 @@ export type RespuestaCampana = {
   fecha: string | null; clasificacion: Clasificacion; estado: EstadoRespuesta; propuesta: string | null;
   propuesta_estado: "pedida" | "lista" | "error" | null; propuesta_error: string | null; aprobada_texto: string | null;
   envio_programado_at: string | null; envio_tomado_at: string | null; enviada_at: string | null; envio_error: string | null; created_at: string;
+  /** Si no es null, la respuesta aprobada sale a esta dirección en vez de al remitente (migración 0027). */
+  responder_a?: string | null;
 };
 export type EjemploAprendizaje = { id: string; cliente: string; respuesta: string; activo: boolean; created_at: string };
 export type EstadoTrabajador = {

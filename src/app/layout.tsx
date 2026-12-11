@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ToastProvider } from "@/components/providers/toast-provider";
 import { PwaRegister } from "@/components/pwa-register";
+import { ActualizarVersion } from "@/components/actualizar-version";
 
 export const metadata: Metadata = {
   title: "Autónomo · Facturación y gestión para autónomos",
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ToastProvider>{children}</ToastProvider>
         <PwaRegister />
+        <ActualizarVersion />
       </body>
     </html>
   );

@@ -90,9 +90,11 @@ export function Panel({ className, children, ...p }: React.HTMLAttributes<HTMLDi
 }
 
 export function Modal({
-  open, onClose, title, children, footer, size = "md",
+  open, onClose, title, children, footer, size = "md", desplegable = false,
 }: {
   open: boolean; onClose: () => void; title?: string; children: React.ReactNode; footer?: React.ReactNode; size?: "sm" | "md" | "lg" | "xl";
+  /** Pestaña que se despliega desde arriba, con la X de cerrar en naranja (para abrir el detalle de un elemento de una lista). */
+  desplegable?: boolean;
 }) {
   React.useEffect(() => {
     if (!open) return;
@@ -107,11 +109,15 @@ export function Modal({
   // Se pinta en <body>: dentro de una tarjeta de cristal (backdrop-filter) quedaría atrapado en ella.
   return createPortal(
     <div className="glass-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()} role="dialog" aria-modal="true" aria-label={title}>
-      <div className={cn("glass-sheet w-full animate-aparecer max-h-[calc(100dvh-7rem)] overflow-y-auto", w)}>
+      <div className={cn("glass-sheet w-full max-h-[calc(100dvh-7rem)] overflow-y-auto", desplegable ? "animate-desplegar" : "animate-aparecer", w)}>
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <IconButton label="Cerrar" onClick={onClose} className="h-9 w-9">
-            <X className="h-4 w-4" />
+          <h2 className="min-w-0 truncate text-lg font-semibold">{title}</h2>
+          <IconButton
+            label="Cerrar"
+            onClick={onClose}
+            className={cn("h-9 w-9 shrink-0", desplegable && "!text-orange-400 ring-1 ring-orange-400/60 hover:!bg-orange-500/20")}
+          >
+            <X className={cn("h-4 w-4", desplegable && "stroke-[2.75]")} />
           </IconButton>
         </div>
         {children}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   renderizar, generoPorNombre, validarPlantilla, validarRespuesta, pausaAleatoriaMs, horaEnvioRespuesta, minutosMadrid,
-  PAUSA_MIN_MS, PAUSA_MAX_MS,
+  PAUSA_MIN_MS, PAUSA_MAX_MS, extraerCorreos,
 } from "@/lib/campanas/plantilla";
 
 const PIE = "\n\nSi no desea recibir más correos, responda indicando BAJA.";
@@ -88,5 +88,19 @@ describe("horaEnvioRespuesta", () => {
     expect(r.getTime()).toBeGreaterThan(ahora.getTime());
     expect(m).toBeGreaterThanOrEqual(8 * 60 + 30);
     expect(m).toBeLessThan(21 * 60);
+  });
+});
+
+describe("extraerCorreos", () => {
+  const texto = "Escribe directamente a nuestro equipo de Real Estate en realestate@reental.co [realestate@reental.co], que valora esto. Antes: inversores@reental.co.";
+  it("encuentra las direcciones del mensaje sin repetirlas ni arrastrar puntuación", () => {
+    expect(extraerCorreos(texto)).toEqual(["realestate@reental.co", "inversores@reental.co"]);
+  });
+  it("omite las direcciones excluidas (el propio remitente)", () => {
+    expect(extraerCorreos(texto, ["Inversores@Reental.co"])).toEqual(["realestate@reental.co"]);
+  });
+  it("sin correos devuelve lista vacía", () => {
+    expect(extraerCorreos("Gracias, hablamos")).toEqual([]);
+    expect(extraerCorreos(null)).toEqual([]);
   });
 });

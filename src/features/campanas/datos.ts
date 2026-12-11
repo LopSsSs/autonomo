@@ -256,7 +256,7 @@ export async function leerArchivoContactos(archivo: File): Promise<string[][]> {
 
 const COLS_CONTACTO = "id,empresa_id,email,nombre,empresa_nombre,telefono,telefono2,origen,limpieza,created_at";
 const COLS_ENVIO = "id,campana_id,empresa_id,contacto_id,email,nombre,empresa_nombre,asunto,cuerpo,orden,estado,intentos,codigo,error,tomado_at,enviado_at";
-const COLS_RESPUESTA = "id,empresa_id,message_id,de_email,de_nombre,asunto,texto,fecha,clasificacion,estado,propuesta,propuesta_estado,propuesta_error,aprobada_texto,envio_programado_at,envio_tomado_at,enviada_at,envio_error,created_at";
+const COLS_RESPUESTA = "id,empresa_id,message_id,de_email,de_nombre,asunto,texto,fecha,clasificacion,estado,propuesta,propuesta_estado,propuesta_error,aprobada_texto,envio_programado_at,envio_tomado_at,enviada_at,envio_error,responder_a,created_at";
 
 export async function cargarCampanas(sb: ClienteSb, empresaId: string): Promise<Campana[]> {
   const { data, error } = await sb

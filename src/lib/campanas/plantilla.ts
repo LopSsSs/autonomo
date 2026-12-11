@@ -27,6 +27,20 @@ export function emailValido(email: string): boolean {
   return email.length <= 254 && RE_EMAIL.test(email);
 }
 
+/** Direcciones de correo que aparecen en un texto (sin repetir), sin contar las de `excluir`. Sirve para «escribe a otra dirección». */
+export function extraerCorreos(texto: string | null | undefined, excluir: readonly string[] = []): string[] {
+  const fuera = new Set(excluir.map(normalizarEmail));
+  const vistos = new Set<string>();
+  const salida: string[] = [];
+  for (const m of String(texto || "").matchAll(/[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[a-z]{2,}/gi)) {
+    const e = normalizarEmail(m[0].replace(/[.\-_]+$/, ""));
+    if (!emailValido(e) || fuera.has(e) || vistos.has(e)) continue;
+    vistos.add(e);
+    salida.push(e);
+  }
+  return salida;
+}
+
 export function contarPalabras(texto: string | null | undefined): number {
   return String(texto || "").split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p)).length;
 }

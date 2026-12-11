@@ -42,8 +42,17 @@ const config: Config = {
       keyframes: {
         "flotar": { "0%,100%": { transform: "translateY(0)" }, "50%": { transform: "translateY(-6px)" } },
         "aparecer": { from: { opacity: "0", transform: "translateY(8px) scale(.985)" }, to: { opacity: "1", transform: "none" } },
+        // Despliegue: la pestaña baja desde su borde superior, como una persiana que se abre.
+        "desplegar": {
+          from: { opacity: "0", transform: "translateY(-14px) scaleY(.82)", clipPath: "inset(0 0 100% 0 round 1.5rem)" },
+          to: { opacity: "1", transform: "none", clipPath: "inset(0 0 0 0 round 1.5rem)" },
+        },
       },
-      animation: { flotar: "flotar 6s ease-in-out infinite", aparecer: "aparecer .35s cubic-bezier(.2,.9,.3,1) backwards" },
+      animation: {
+        flotar: "flotar 6s ease-in-out infinite",
+        aparecer: "aparecer .35s cubic-bezier(.2,.9,.3,1) backwards",
+        desplegar: "desplegar .42s cubic-bezier(.2,.9,.3,1) backwards",
+      },
     },
   },
   plugins: [animate],

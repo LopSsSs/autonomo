@@ -2,6 +2,7 @@
 import * as React from "react";
 import {
   AlertTriangle,
+  AtSign,
   Ban,
   Check,
   CheckCheck,
@@ -21,7 +22,6 @@ import {
   Field,
   Input,
   Modal,
-  Panel,
   Select,
   Spinner,
   Textarea,
@@ -33,6 +33,8 @@ import {
   MAX_PALABRAS_RESPUESTA,
   avisosEstilo,
   contarPalabras,
+  emailValido,
+  extraerCorreos,
   horaEnvioRespuesta,
   normalizarEmail,
   validarRespuesta,
@@ -71,6 +73,10 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
   const [bajasSet, setBajasSet] = React.useState<Set<string>>(() => new Set());
   const [filtro, setFiltro] = React.useState<FiltroResp>("por_contestar");
   const [seleccionadaId, setSeleccionadaId] = React.useState<string | null>(null);
+  const [panelAbierto, setPanelAbierto] = React.useState(false);
+  // «Responder al correo nuevo»: la respuesta sale a otra dirección (la que el cliente indica en su mensaje).
+  const [modoOtro, setModoOtro] = React.useState<Record<string, boolean>>({});
+  const [destinosOtro, setDestinosOtro] = React.useState<Record<string, string>>({});
 
   const [borradores, setBorradores] = React.useState<Record<string, string>>({});
   const editadosRef = React.useRef<Record<string, boolean>>({});
@@ -147,9 +153,20 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
     return lista;
   }, [respuestas, filtro]);
 
+  // El detalle solo existe si se pulsa un correo (no se abre el primero solo). Se busca entre todas: aunque al
+  // contestarlo salga del filtro «Por contestar», la pestaña sigue abierta hasta que se cierre con la X.
   const seleccionada = React.useMemo(
-    () => visibles.find((r) => r.id === seleccionadaId) ?? visibles[0] ?? null,
-    [visibles, seleccionadaId],
+    () => (panelAbierto ? ((respuestas ?? []).find((r) => r.id === seleccionadaId) ?? null) : null),
+    [respuestas, seleccionadaId, panelAbierto],
+  );
+
+  const usaOtro = seleccionada ? (modoOtro[seleccionada.id] ?? Boolean(seleccionada.responder_a)) : false;
+  const destinoOtro = seleccionada ? (destinosOtro[seleccionada.id] ?? seleccionada.responder_a ?? "") : "";
+  const destinoOtroNorm = normalizarEmail(destinoOtro);
+  const destinoOtroValido = emailValido(destinoOtroNorm);
+  const correosDelMensaje = React.useMemo(
+    () => (seleccionada ? extraerCorreos(seleccionada.texto, [seleccionada.de_email]) : []),
+    [seleccionada],
   );
 
   const textoActual = seleccionada ? (borradores[seleccionada.id] ?? seleccionada.aprobada_texto ?? seleccionada.propuesta ?? "") : "";
@@ -195,6 +212,7 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
 
   const aprobarYEnviar = async (r: RespuestaConToma) => {
     if (problemas.length > 0) return;
+    if (usaOtro && !destinoOtroValido) return;
     const hora = horaEnvioRespuesta(new Date());
     await actualizarRespuesta(
       r.id,
@@ -203,6 +221,7 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
         aprobada_texto: textoActual.trim(),
         envio_programado_at: hora.toISOString(),
         envio_error: null,
+        responder_a: usaOtro ? destinoOtroNorm : null,
       },
       `Respuesta aprobada. Sale a las ${horaMadrid(hora.toISOString())}${esHoyMadrid(hora.toISOString()) ? "" : " (mañana)"}.`,
     );
@@ -313,8 +332,8 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
           />
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <ul className="grid min-w-0 grid-cols-1 content-start gap-3">
+        <div>
+          <ul className="grid min-w-0 grid-cols-1 content-start gap-3 lg:grid-cols-2">
             {visibles.map((r) => {
               const activa = seleccionada?.id === r.id;
               const etClas = ETIQUETA_CLASIFICACION[r.clasificacion];
@@ -324,7 +343,10 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
                 <li key={r.id}>
                   <button
                     type="button"
-                    onClick={() => setSeleccionadaId(r.id)}
+                    onClick={() => {
+                      setSeleccionadaId(r.id);
+                      setPanelAbierto(true);
+                    }}
                     aria-current={activa ? "true" : undefined}
                     className={`glass-card block w-full text-left transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400 ${activa ? "ring-1 ring-orange-300/60" : ""}`}
                   >
@@ -359,10 +381,16 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
           </ul>
 
           {seleccionada && (
-            <Panel className="h-fit min-w-0 space-y-4">
+            <Modal
+              open
+              desplegable
+              size="lg"
+              title={seleccionada.de_nombre || seleccionada.de_email}
+              onClose={() => { if (!bajaAbierta) setPanelAbierto(false); }}
+            >
+            <div className="min-w-0 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-lg font-semibold">{seleccionada.de_nombre || seleccionada.de_email}</h2>
                   <p className="text-xs text-muted-foreground">
                     {seleccionada.de_email} · {fechaHoraMadrid(seleccionada.fecha ?? seleccionada.created_at)}
                   </p>
@@ -468,6 +496,7 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
                     <span>
                       Sale a las <strong className="num">{horaMadrid(seleccionada.envio_programado_at)}</strong>
                       {esHoyMadrid(seleccionada.envio_programado_at) ? "" : " (mañana, horario 8:30-21:00)"}
+                      {seleccionada.responder_a && <> a <strong>{seleccionada.responder_a}</strong></>}
                     </span>
                   </div>
                   {seleccionada.envio_tomado_at === null ? (
@@ -492,6 +521,78 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
                 <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
                   Enviada el <strong className="num">{fechaHoraMadrid(seleccionada.enviada_at)}</strong>.
                 </div>
+              )}
+
+              {!seleccionada.enviada_at && !programada && (
+                <SoloEscritura>
+                  <div className="space-y-2 rounded-2xl border border-white/10 bg-black/20 p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant={usaOtro ? "primary" : "ghost"}
+                        className="!px-3 !py-1.5 !text-xs"
+                        icon={<AtSign className="h-4 w-4" />}
+                        aria-pressed={usaOtro}
+                        onClick={() => {
+                          const id = seleccionada.id;
+                          const activar = !usaOtro;
+                          setModoOtro((p) => ({ ...p, [id]: activar }));
+                          if (activar && !(id in destinosOtro) && !seleccionada.responder_a && correosDelMensaje[0]) {
+                            setDestinosOtro((p) => ({ ...p, [id]: correosDelMensaje[0] }));
+                          }
+                        }}
+                      >
+                        Responder al correo nuevo
+                      </Button>
+                      {!usaOtro && correosDelMensaje.length > 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          En el mensaje aparece: {correosDelMensaje.slice(0, 2).join(", ")}
+                        </span>
+                      )}
+                    </div>
+                    {usaOtro && (
+                      <div className="space-y-2">
+                        <Field
+                          label="La respuesta saldrá a esta dirección (no al remitente)"
+                          hint={
+                            destinoOtro && !destinoOtroValido
+                              ? "Escribe un correo válido, por ejemplo equipo@empresa.com."
+                              : "Se envía como correo nuevo, no como respuesta encadenada."
+                          }
+                        >
+                          <Input
+                            type="email"
+                            inputMode="email"
+                            autoComplete="off"
+                            value={destinoOtro}
+                            placeholder="correo@empresa.com"
+                            maxLength={254}
+                            onChange={(e) => {
+                              const id = seleccionada.id;
+                              const val = e.target.value;
+                              setDestinosOtro((p) => ({ ...p, [id]: val }));
+                            }}
+                          />
+                        </Field>
+                        {correosDelMensaje.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {correosDelMensaje.map((c) => (
+                              <Chip
+                                key={c}
+                                active={normalizarEmail(destinoOtro) === c}
+                                onClick={() => setDestinosOtro((p) => ({ ...p, [seleccionada.id]: c }))}
+                              >
+                                {c}
+                              </Chip>
+                            ))}
+                          </div>
+                        )}
+                        {destinoOtroValido && bajasSet.has(destinoOtroNorm) && (
+                          <div role="alert" className="text-xs text-red-200">Esa dirección está en la lista de bajas: no se le enviará.</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </SoloEscritura>
               )}
 
               <Field
@@ -542,7 +643,12 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
                       variant="primary"
                       icon={<Check className="h-4 w-4" />}
                       loading={ocupado === "aprobar"}
-                      disabled={ocupado !== null || problemas.length > 0 || remitenteEsBaja}
+                      disabled={
+                        ocupado !== null ||
+                        problemas.length > 0 ||
+                        remitenteEsBaja ||
+                        (usaOtro && (!destinoOtroValido || bajasSet.has(destinoOtroNorm)))
+                      }
                       onClick={() => void aprobarYEnviar(seleccionada)}
                     >
                       Aprobar y enviar
@@ -588,7 +694,8 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
                   )}
                 </div>
               </SoloEscritura>
-            </Panel>
+            </div>
+            </Modal>
           )}
         </div>
       )}

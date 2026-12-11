@@ -30,6 +30,8 @@ const cabecerasSeguridad = [
 
 const nextConfig = {
   reactStrictMode: true,
+  // Identificador de la versión publicada (Netlify lo da en cada despliegue). En local vale siempre «dev»: no avisa de nada.
+  env: { NEXT_PUBLIC_BUILD_ID: process.env.DEPLOY_ID || process.env.COMMIT_REF || "dev" },
   // El modo demo local (npm run dev:demo) compila en su propia carpeta para poder convivir con `npm run dev`.
   ...(process.env.NEXT_PUBLIC_DEMO === "1" ? { distDir: ".next-demo" } : {}),
   // Compilación de verificación en paralelo a `npm run dev` (p. ej. NEXT_DIST_DIR=.next-build npm run build).
