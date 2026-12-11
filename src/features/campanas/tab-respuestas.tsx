@@ -245,6 +245,29 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
     await actualizarRespuesta(r.id, "reintentar", cambios, "Envío devuelto a la cola del trabajador.");
   };
 
+  // «Reintentar al correo nuevo»: primero pide la dirección (propone la del mensaje); con una válida, reencola el envío a ella.
+  const reintentarAlNuevo = async (r: RespuestaConToma) => {
+    if (!usaOtro) {
+      setModoOtro((p) => ({ ...p, [r.id]: true }));
+      if (!(r.id in destinosOtro) && !r.responder_a && correosDelMensaje[0]) {
+        setDestinosOtro((p) => ({ ...p, [r.id]: correosDelMensaje[0] }));
+      }
+      return;
+    }
+    if (!destinoOtroValido || bajasSet.has(destinoOtroNorm)) return;
+    await actualizarRespuesta(
+      r.id,
+      "reintentar_nuevo",
+      {
+        responder_a: destinoOtroNorm,
+        envio_error: null,
+        envio_tomado_at: null,
+        envio_programado_at: horaEnvioRespuesta(new Date()).toISOString(),
+      },
+      `Envío devuelto a la cola, ahora hacia ${destinoOtroNorm}.`,
+    );
+  };
+
   const darDeBaja = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!seleccionada || !puedeEscribir) return;
@@ -484,6 +507,15 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
                       onClick={() => void reintentarEnvio(seleccionada)}
                     >
                       Reintentar
+                    </Button>
+                    <Button
+                      className="ml-2"
+                      icon={<AtSign className="h-4 w-4" />}
+                      loading={ocupado === "reintentar_nuevo"}
+                      disabled={ocupado !== null || (usaOtro && (!destinoOtroValido || bajasSet.has(destinoOtroNorm)))}
+                      onClick={() => void reintentarAlNuevo(seleccionada)}
+                    >
+                      {usaOtro ? "Reintentar al correo nuevo" : "Reintentar al correo nuevo…"}
                     </Button>
                   </SoloEscritura>
                 </div>
