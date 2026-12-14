@@ -1,6 +1,6 @@
 'use strict';
 
-// Lectura del buzón de la cuenta (IMAP, SOLO LECTURA): las carpetas se abren con EXAMINE (readOnly)
+// Lectura del buzón de la cuenta (IMAP, SOLO LECTURA salvo moverAPapelera): las carpetas se abren con EXAMINE (readOnly)
 // y el contenido se descarga con BODY.PEEK, así que no se marca nada como leído ni se mueve nada.
 // Las marcas (leído/respondido) se consultan aparte con leerMarcas, sin descargar nada.
 // Devuelve los correos recibidos (INBOX) y los enviados (carpeta Enviados) ya limpios de citas y firmas.
@@ -230,4 +230,43 @@ async function leerBuzon({ dias = 120 } = {}) {
   }
 }
 
-module.exports = { leerBuzon, leerMarcas, textoPropio, citasNuestras, imapConfigurado, CABECERA_APP };
+async function carpetaPapelera(cliente) {
+  const lista = await cliente.list();
+  const porUso = lista.find(b => b.specialUse === '\\Trash');
+  if (porUso) return porUso.path;
+  const porNombre = lista.find(b => /^(trash|papelera|bin|deleted items|deleted messages|elementos eliminados|gel[oö]scht(e objekte)?)$/i.test(b.name || ''));
+  return porNombre ? porNombre.path : null;
+}
+
+const CARPETA_REBOTES = 'Rebotes';
+
+// ÚNICA operación de escritura del módulo: mueve mensajes de INBOX a la Papelera del buzón, o a la carpeta «Rebotes»
+// si no hay Papelera (recuperables desde el webmail). Nunca borra definitivamente ni marca nada.
+async function moverAPapelera(uids) {
+  if (!Array.isArray(uids) || !uids.length) return 0;
+  if (!imapConfigurado()) throw new Error('Faltan las credenciales del buzón.');
+  const cliente = new ImapFlow(configImap());
+  let errorSocket = null;
+  cliente.on('error', err => { errorSocket = err; });
+  try {
+    await cliente.connect();
+    let destino = await carpetaPapelera(cliente);
+    if (!destino) {
+      // IONOS por IMAP solo expone INBOX (sin Papelera): se usa una carpeta propia «Rebotes», recuperable y fuera de la bandeja.
+      destino = CARPETA_REBOTES;
+      await cliente.mailboxCreate(destino).catch(() => { /* ya existía */ });
+    }
+    const candado = await cliente.getMailboxLock('INBOX');
+    try {
+      const r = await cliente.messageMove(uids, destino, { uid: true });
+      if (errorSocket) throw errorSocket;
+      return r ? uids.length : 0;
+    } finally {
+      candado.release();
+    }
+  } finally {
+    await cliente.logout().catch(() => cliente.close());
+  }
+}
+
+module.exports = { leerBuzon, leerMarcas, textoPropio, citasNuestras, imapConfigurado, moverAPapelera, CABECERA_APP };

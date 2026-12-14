@@ -179,8 +179,18 @@ export function esBajaOAutomatica(r: Pick<RespuestaCampana, "clasificacion">): b
   return r.clasificacion === "baja" || r.clasificacion === "automatico";
 }
 
+/** Pendiente = nadie lo ha abierto todavía (ni en la app ni en Outlook). Lo leído en Outlook pasa a «Leídas». */
 export function esPorContestar(r: Pick<RespuestaCampana, "estado" | "clasificacion">): boolean {
-  return (r.estado === "por_contestar" || r.estado === "leida") && !esBajaOAutomatica(r);
+  return r.estado === "por_contestar" && !esBajaOAutomatica(r);
+}
+
+/** Leída en el programa de correo pero aún no marcada como contestada: se conserva para revisarla. */
+export function esLeida(r: Pick<RespuestaCampana, "estado" | "clasificacion">): boolean {
+  return r.estado === "leida" && !esBajaOAutomatica(r);
+}
+
+export function esContestada(r: Pick<RespuestaCampana, "estado" | "clasificacion">): boolean {
+  return r.estado === "contestada" && !esBajaOAutomatica(r);
 }
 
 export function ordenarEnviosVisibles(filas: readonly EnvioCampana[]): EnvioCampana[] {

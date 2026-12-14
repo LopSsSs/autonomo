@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   clasificarErrorSmtp, ultimaBarrera, enmascarar, codigoDeRespuesta, esRebote, bajaExplicita, decidirBaja, asuntoRespuesta, anonimizar, elegirEjemplos,
+  esFalloLoginTemporal, automaticaSinInteres, direccionesAjenas, esAvisoDeRebote,
 } from "../../worker/campanas/logica";
 
 const PIE = "\n\nSi no desea recibir más correos, responda indicando BAJA.";
@@ -20,6 +21,20 @@ describe("clasificarErrorSmtp", () => {
       expect(r.pausar).toBeTruthy();
     }
   });
+  it("EAUTH 454 (login frenado temporalmente) → vuelve a la cola y espera, sin pausar", () => {
+    const r = clasificarErrorSmtp({ code: "EAUTH", responseCode: 454, message: "Invalid login: 454 Temporary authentication failure" });
+    expect(r).toMatchObject({ estado: "pendiente", pausar: null, codigo: "454" });
+    expect(r.reintentarEnMs).toBeGreaterThan(0);
+    expect(esFalloLoginTemporal({ code: "EAUTH", responseCode: 454 })).toBe(true);
+  });
+  it("EAUTH 535 (contraseña rechazada) → pausa con aviso claro, sin reintento automático", () => {
+    const r = clasificarErrorSmtp({ code: "EAUTH", responseCode: 535, message: "Authentication failed" });
+    expect(r).toMatchObject({ estado: "pendiente", codigo: "535" });
+    expect(r.pausar).toMatch(/SMTP_PASS/);
+    expect(r.reintentarEnMs).toBeUndefined();
+    expect(esFalloLoginTemporal({ code: "EAUTH", responseCode: 535 })).toBe(false);
+    expect(esFalloLoginTemporal({ code: "ECONNECTION" })).toBe(false);
+  });
   it("corte a mitad → incierto y pausa (nunca se reenvía solo)", () => {
     const r = clasificarErrorSmtp({ code: "ETIMEDOUT", command: "DATA", message: "Timeout" });
     expect(r.estado).toBe("incierto");
@@ -27,6 +42,45 @@ describe("clasificarErrorSmtp", () => {
   });
   it("un error que no es objeto también se trata como incierto", () => {
     expect(clasificarErrorSmtp("boom").estado).toBe("incierto");
+  });
+});
+
+describe("automaticaSinInteres / direccionesAjenas", () => {
+  const propia = "rcp@decenaldirecto.es";
+  const base = { automatico: true, email: "info@valssport.com", asunto: "Información Cuenta Info@valssport.com Re: Agilizar el Seguro", texto: "", propio: "" };
+  it("autorrespuesta que remite a otra dirección → NO se oculta (hay que escribir allí)", () => {
+    const c = { ...base, propio: "Este email no atiende correos. Póngase en contacto con su centro:\nrecepcionconsul@valssport.com [recepcionconsul@valssport.com]\nTlf: 952 003 034" };
+    expect(automaticaSinInteres(c, propia)).toBe(false);
+    expect(direccionesAjenas(c.propio, [c.email, propia])).toEqual(["recepcionconsul@valssport.com"]);
+  });
+  it("fuera de oficina sin ninguna otra dirección → se oculta como automática", () => {
+    expect(automaticaSinInteres({ ...base, propio: "Estoy fuera de la oficina hasta el lunes." }, propia)).toBe(true);
+  });
+  it("la dirección del propio remitente o la cuenta propia no cuentan", () => {
+    expect(automaticaSinInteres({ ...base, propio: `Responde a ${base.email} o a ${propia}.` }, propia)).toBe(true);
+  });
+  it("un rebote nunca se muestra, aunque cite la dirección que falló", () => {
+    const rebote = { automatico: true, email: "mailer-daemon@kundenserver.de", asunto: "Mail Delivery System: no entregado", propio: "No se ha podido entregar a otro@empresa.es", texto: "" };
+    expect(automaticaSinInteres(rebote, propia)).toBe(true);
+  });
+  it("un correo humano nunca es «automática sin interés»", () => {
+    expect(automaticaSinInteres({ ...base, automatico: false, asunto: "Re: info", propio: "Hola" }, propia)).toBe(false);
+  });
+});
+
+describe("esAvisoDeRebote (único correo que se mueve a la Papelera)", () => {
+  it("remitentes de sistema del servidor de correo → sí", () => {
+    for (const e of ["mailer-daemon@kundenserver.de", "MAILER-DAEMON@mx.google.com", "postmaster@empresa.es", "mail-daemon@x.com"]) {
+      expect(esAvisoDeRebote({ email: e })).toBe(true);
+    }
+  });
+  it("personas, autorrespuestas y no-reply → NUNCA", () => {
+    for (const e of ["nuno@primegi.es", "info@valssport.com", "noreply@empresa.es", "bounces@lista.com", "postmaster-juan@x.com", "mailer-daemon2@x.com"]) {
+      expect(esAvisoDeRebote({ email: e })).toBe(false);
+    }
+  });
+  it("un asunto de «undeliverable» de una persona no basta: solo cuenta el remitente", () => {
+    expect(esAvisoDeRebote({ email: "ana@empresa.es", asunto: "Undeliverable: hola" } as { email: string })).toBe(false);
   });
 });
 

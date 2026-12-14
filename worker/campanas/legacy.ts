@@ -27,6 +27,8 @@ type Buzon = {
   leerMarcas(o?: { dias?: number }): Promise<Map<string, { leido: boolean; respondido: boolean }>>;
   citasNuestras(texto: string, cuentaPropia: string): { nuestro: string; cliente: string }[];
   imapConfigurado(): boolean;
+  /** Mueve mensajes de INBOX a la Papelera (recuperables). Nunca borra definitivamente. */
+  moverAPapelera(uids: number[]): Promise<number>;
 };
 
 export type PropuestaIa = { cuerpo: string; necesitaHumano: boolean; motivo: string; clasificacion: string; seguimiento: string };

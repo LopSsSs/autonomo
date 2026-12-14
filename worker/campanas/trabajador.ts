@@ -15,7 +15,7 @@ import { minutosMadrid, pausaAleatoriaMs, RE_PIE_LEGAL, validarRespuesta } from 
 import { buzon, ia, motor, seguroQueNoSalio, type CorreoBuzon } from "./legacy";
 import {
   anonimizar, asuntoRespuesta, clasificarErrorSmtp, codigoDeRespuesta, decidirBaja, elegirEjemplos, enmascarar, esRebote, ultimaBarrera,
-  type ResultadoEnvio,
+  MAX_FALLOS_LOGIN_TEMPORALES, automaticaSinInteres, esAvisoDeRebote, type ResultadoEnvio,
 } from "./logica";
 
 const VERSION = "campanas-1.0.0";
@@ -38,6 +38,7 @@ const CUENTA_PROPIA = String(process.env.SMTP_USER ?? "").trim().toLowerCase();
 const DOMINIO_PROPIO = CUENTA_PROPIA.split("@")[1] ?? "";
 const FIRMA = (process.env.FIRMA_RESPUESTA ?? "").replace(/\\n/g, "\n").trim();
 const LEER_BUZON = process.env.LEER_BUZON !== "false" && buzon.imapConfigurado();
+const BORRAR_REBOTES = process.env.BORRAR_REBOTES !== "false"; // rebotes → Papelera tras registrarlos (recuperables)
 const DIR_CONOCIMIENTO = process.env.CONOCIMIENTO_DIR ?? "";
 const EXCLUIDOS_CONOCIMIENTO = new Set(["precios.md"]); // la IA nunca ve la tabla de precios
 
@@ -121,6 +122,7 @@ async function enviarUno(t: Extract<Tomado, { id: string }>): Promise<ResultadoE
 }
 
 async function bucleEnvios(): Promise<void> {
+  let fallosLoginSeguidos = 0;
   while (!parar) {
     let t: Tomado;
     try {
@@ -142,11 +144,21 @@ async function bucleEnvios(): Promise<void> {
     enviando = true;
     estado.texto = "enviando";
     const r = await enviarUno(t);
+    // Login frenado temporalmente por el servidor (454): se espera y se reintenta; solo si se repite se pausa la campaña.
+    if (r.reintentarEnMs) {
+      fallosLoginSeguidos++;
+      if (fallosLoginSeguidos >= MAX_FALLOS_LOGIN_TEMPORALES) {
+        r.pausar = `El servidor de correo frena el login de forma temporal (${fallosLoginSeguidos} intentos seguidos, EAUTH 454): campaña pausada. No es la contraseña; espera unos 30 min y reanuda. Este contacto sigue en la cola.`;
+        r.reintentarEnMs = undefined;
+      }
+    } else {
+      fallosLoginSeguidos = 0;
+    }
     await guardarResultado(t.id, r);
     enviando = false;
     log(r.estado.toUpperCase(), `${enmascarar(t.email)}${t.gate ? " (gate)" : ""}${r.error ? ` · ${r.error}` : ""}`);
     if (r.pausar) log("PAUSA", r.pausar);
-    const pausa = pausaAleatoriaMs();
+    const pausa = r.reintentarEnMs ?? pausaAleatoriaMs();
     estado.siguiente = new Date(Date.now() + pausa);
     estado.mensaje = `Último: ${r.estado}`;
     await dormirSalvoParada(pausa);
@@ -159,13 +171,15 @@ const CLASIFICACION_IA: Record<string, string> = { caliente: "interesado", tibio
 
 async function procesarCorreo(c: CorreoBuzon): Promise<void> {
   const automatico = c.automatico || esRebote(c);
+  // Automática que remite a otra dirección: se deja visible como pendiente (hay que escribir allí), no se esconde.
+  const ocultarComoAutomatica = automatico && automaticaSinInteres(c, CUENTA_PROPIA);
   const decisionLocal = decidirBaja(c, null);
   const { data, error } = await supabase.rpc("camp_guardar_respuesta", {
     p_token: TOKEN,
     p_r: {
       message_id: c.messageId, de_email: c.email, de_nombre: c.nombre, asunto: c.asunto, texto: c.propio || c.texto, fecha: c.fecha,
       in_reply_to: c.inReplyTo || null, referencias: c.references.slice(-20),
-      clasificacion: decisionLocal.posible ? "baja" : automatico ? "automatico" : "otro",
+      clasificacion: decisionLocal.posible ? "baja" : ocultarComoAutomatica ? "automatico" : "otro",
     },
   });
   if (error) throw new Error(`camp_guardar_respuesta: ${error.message}`);
@@ -182,7 +196,7 @@ async function procesarCorreo(c: CorreoBuzon): Promise<void> {
     log("BAJA", enmascarar(c.email));
   }
   if (decision.posible) await rpc("camp_clasificar_respuesta", { p_id: r.id, p_clasificacion: "baja" });
-  log("RESPUESTA", `${enmascarar(c.email)}${decision.posible ? " · baja" : automatico ? " · automática" : ""}`);
+  log("RESPUESTA", `${enmascarar(c.email)}${decision.posible ? " · baja" : ocultarComoAutomatica ? " · automática" : automatico ? " · automática con otra dirección (pendiente)" : ""}`);
 
   // Tus contestaciones a mano van citadas en la respuesta del cliente: son ejemplos para la IA (anonimizados).
   for (const { nuestro, cliente } of buzon.citasNuestras(c.texto, CUENTA_PROPIA)) {
@@ -216,8 +230,26 @@ async function leerBuzonUnaVez(): Promise<void> {
       log("ERROR", `Correo de ${enmascarar(c.email)}: ${String((err as Error).message).slice(0, 200)}`);
     }
   }
+  try {
+    await limpiarRebotes(candidatos);
+  } catch (err) {
+    log("ERROR", `No se pudieron mover los rebotes a la Papelera: ${String((err as Error).message).slice(0, 200)}`);
+  }
   await sincronizarMarcas();
   estado.buzonLeido = new Date();
+}
+
+/** Mueve a la Papelera los avisos de rebote («Mail Delivery System»), solo los que la app ya tiene guardados.
+ *  Recuperables desde el webmail; se desactiva con BORRAR_REBOTES=false. */
+async function limpiarRebotes(candidatos: CorreoBuzon[]): Promise<void> {
+  if (!BORRAR_REBOTES) return;
+  const rebotes = candidatos.filter(esAvisoDeRebote);
+  if (!rebotes.length) return;
+  const guardados = new Set(await rpc<string[]>("camp_respuestas_conocidas", { p_ids: rebotes.map((c) => c.messageId) }));
+  const uids = rebotes.filter((c) => guardados.has(c.messageId)).map((c) => c.uid).slice(0, 200);
+  if (!uids.length) return;
+  const n = await buzon.moverAPapelera(uids);
+  log("BUZON", `${n} aviso(s) de rebote movidos fuera de la bandeja de entrada (Papelera o carpeta «Rebotes»)`);
 }
 
 async function bucleBuzon(): Promise<void> {

@@ -11,7 +11,21 @@ export type ResultadoEnvio = {
   messageId: string | null;
   /** Motivo para pausar la campaña (null = sigue). */
   pausar: string | null;
+  /** Fallo temporal del servidor de correo (p. ej. IONOS limita logins, 454): el contacto vuelve a la cola y se espera
+   *  este tiempo antes del siguiente intento, sin pausar la campaña (el trabajador la pausa si se repite). */
+  reintentarEnMs?: number;
 };
+
+/** Cuántos fallos temporales de login seguidos se aguantan (esperando) antes de pausar la campaña. */
+export const MAX_FALLOS_LOGIN_TEMPORALES = 4;
+export const ESPERA_LOGIN_TEMPORAL_MS = 5 * 60_000;
+
+/** «EAUTH 454 Temporary authentication failure»: el servidor frena los logins; la contraseña no es el problema. */
+export function esFalloLoginTemporal(err: unknown): boolean {
+  const e = (typeof err === "object" && err !== null ? err : {}) as ErrorSmtp;
+  const codigo = Number(e.responseCode);
+  return e.code === "EAUTH" && codigo >= 400 && codigo < 500;
+}
 
 type ErrorSmtp = { code?: unknown; responseCode?: unknown; command?: unknown; message?: unknown };
 
@@ -36,6 +50,15 @@ export function clasificarErrorSmtp(err: unknown): ResultadoEnvio {
   const base = { codigo: Number.isFinite(codigoRespuesta) && codigoRespuesta > 0 ? String(codigoRespuesta) : null, messageId: null };
   if (e.code === "EENVELOPE" && codigoRespuesta >= 500) return { ...base, estado: "rebote", error: `Destinatario rechazado: ${detalle(e)}`, pausar: null };
   if (e.code === "EENVELOPE" && codigoRespuesta >= 400) return { ...base, estado: "error", error: `Error temporal del destinatario: ${detalle(e)}`, pausar: null };
+  if (esFalloLoginTemporal(err)) {
+    return { ...base, estado: "pendiente", error: detalle(e), pausar: null, reintentarEnMs: ESPERA_LOGIN_TEMPORAL_MS };
+  }
+  if (e.code === "EAUTH") {
+    return {
+      ...base, estado: "pendiente", error: detalle(e),
+      pausar: "El servidor de correo ha rechazado el usuario o la contraseña (EAUTH): revisa SMTP_USER y SMTP_PASS en el .env del servidor. La campaña queda pausada y este contacto sigue en la cola.",
+    };
+  }
   if (ERRORES_SIN_ENVIO.has(String(e.code)) || e.command === "CONN") {
     return { ...base, estado: "pendiente", error: detalle(e), pausar: `Fallo general de envío (${String(e.code ?? "desconocido")}): campaña pausada para no quemar la lista; este contacto sigue en la cola.` };
   }
@@ -72,6 +95,40 @@ export type CorreoRecibido = { email: string; asunto: string; propio: string; te
 
 export function esRebote(c: Pick<CorreoRecibido, "email" | "asunto">): boolean {
   return RE_REBOTE_REMITENTE.test(c.email.split("@")[0] ?? "") || RE_REBOTE_ASUNTO.test(c.asunto || "");
+}
+
+const RE_CORREO_EN_TEXTO = /[^\s@<>()[\],;:"'«»]+@[^\s@<>()[\],;:"'«»]+\.[a-z]{2,}/gi;
+
+/** Direcciones de correo que aparecen en el texto, sin las excluidas (la cuenta propia y el remitente) ni las de sistemas de rebote. */
+export function direccionesAjenas(texto: string, excluir: readonly string[]): string[] {
+  const fuera = new Set(excluir.map(normalizarEmail));
+  const vistas = new Set<string>();
+  for (const m of String(texto ?? "").match(RE_CORREO_EN_TEXTO) ?? []) {
+    const e = normalizarEmail(m.replace(/\.+$/, ""));
+    if (emailValido(e) && !fuera.has(e) && !RE_REBOTE_REMITENTE.test(e.split("@")[0] ?? "")) vistas.add(e);
+  }
+  return [...vistas];
+}
+
+/**
+ * Una respuesta automática normalmente no hay que contestarla… salvo que te remita a OTRA dirección («escribe a
+ * recepcion@…», «contacta con mi compañero…»): ahí hay que reenviar el correo allí, así que se deja visible como pendiente.
+ * Los rebotes (mailer-daemon…) nunca: citan la dirección que falló, no una nueva.
+ */
+export function automaticaSinInteres(c: { automatico: boolean; email: string; asunto: string; propio: string; texto: string }, cuentaPropia: string): boolean {
+  if (!c.automatico && !esRebote(c)) return false;
+  if (esRebote(c)) return true;
+  return direccionesAjenas(c.propio || c.texto, [c.email, cuentaPropia]).length === 0;
+}
+
+const RE_REMITENTE_AVISO_REBOTE = /^(mailer-daemon|postmaster|mail-daemon)$/i;
+
+/**
+ * Aviso de rebote que genera el propio servidor de correo («Mail Delivery System»). Es el ÚNICO tipo de correo que el
+ * trabajador mueve a la Papelera: se decide solo por el remitente (nunca por el asunto), para no tocar jamás un correo humano.
+ */
+export function esAvisoDeRebote(c: { email: string }): boolean {
+  return RE_REMITENTE_AVISO_REBOTE.test(c.email.split("@")[0] ?? "");
 }
 
 export function bajaExplicita(c: Pick<CorreoRecibido, "asunto" | "propio">): boolean {

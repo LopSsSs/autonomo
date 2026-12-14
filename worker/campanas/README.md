@@ -6,6 +6,10 @@ Proceso que corre 24 h en el servidor (Hetzner) y hace el trabajo de la pestaña
   tope por hora (máx. 500, ajustable por campaña), horario laboral de Madrid, nunca a bajas ni a quien ya recibió un envío real.
 - **Lee el buzón** cada 10 min (solo lectura): guarda las respuestas de contactos de la campaña, registra las bajas
   («BAJA» o detectadas por la IA con remitente verificado) y aprende de tus contestaciones a mano (anonimizadas).
+  Única excepción: los avisos de rebote del servidor («Mail Delivery System», remitente mailer-daemon/postmaster) se
+  **mueven a la Papelera** (o a la carpeta «Rebotes», que se crea sola si el buzón IMAP no tiene Papelera, como en IONOS)
+  una vez guardados en la app: recuperables desde el webmail, nunca borrado definitivo.
+  Se desactiva con `BORRAR_REBOTES=false`. Un correo de una persona jamás se mueve.
 - **Propone respuestas** con Gemini cuando las pides en la app y **envía las que apruebas** (8:30-21:00, máx. 20/h).
 - **Limpia nombres** de contactos marcados «Limpiar con IA».
 

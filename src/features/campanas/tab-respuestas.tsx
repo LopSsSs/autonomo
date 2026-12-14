@@ -47,6 +47,8 @@ import {
   esBajaOAutomatica,
   esHoyMadrid,
   esPorContestar,
+  esLeida,
+  esContestada,
   fechaHoraMadrid,
   horaMadrid,
   registrarBajaManual,
@@ -54,7 +56,7 @@ import {
   type RespuestaConToma,
 } from "./datos";
 
-type FiltroResp = "por_contestar" | "todas" | "bajas_auto";
+type FiltroResp = "por_contestar" | "leidas" | "contestadas" | "todas" | "bajas_auto";
 
 const CLASIFICACIONES: readonly Clasificacion[] = ["interesado", "informacion", "baja", "automatico", "otro"];
 const INTERVALO_POLL_MS = 5_000;
@@ -141,6 +143,8 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
     const lista = respuestas ?? [];
     return {
       porContestar: lista.filter(esPorContestar).length,
+      leidas: lista.filter(esLeida).length,
+      contestadas: lista.filter(esContestada).length,
       todas: lista.length,
       bajasAuto: lista.filter(esBajaOAutomatica).length,
     };
@@ -149,6 +153,8 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
   const visibles = React.useMemo(() => {
     const lista = respuestas ?? [];
     if (filtro === "por_contestar") return lista.filter(esPorContestar);
+    if (filtro === "leidas") return lista.filter(esLeida);
+    if (filtro === "contestadas") return lista.filter(esContestada);
     if (filtro === "bajas_auto") return lista.filter(esBajaOAutomatica);
     return lista;
   }, [respuestas, filtro]);
@@ -333,6 +339,12 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
       <div className="flex flex-wrap gap-2">
         <Chip active={filtro === "por_contestar"} onClick={() => setFiltro("por_contestar")}>
           Por contestar · {cuentas.porContestar}
+        </Chip>
+        <Chip active={filtro === "leidas"} onClick={() => setFiltro("leidas")}>
+          Leídas · {cuentas.leidas}
+        </Chip>
+        <Chip active={filtro === "contestadas"} onClick={() => setFiltro("contestadas")}>
+          Contestadas · {cuentas.contestadas}
         </Chip>
         <Chip active={filtro === "todas"} onClick={() => setFiltro("todas")}>
           Todas · {cuentas.todas}
