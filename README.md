@@ -1,3 +1,7 @@
+<p align="center"><img src="docs/img/banner.svg" alt="Autónomo" width="100%"></p>
+
+<p align="center"><img alt="Next.js" src="https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white?style=flat-square"> <img alt="Supabase" src="https://img.shields.io/badge/Supabase-BD%20%2B%20Auth-3ecf8e?logo=supabase&logoColor=white?style=flat-square"> <img alt="PWA" src="https://img.shields.io/badge/PWA-instalable-5a0fc8?logo=pwa&logoColor=white?style=flat-square"> <img alt="OCR" src="https://img.shields.io/badge/OCR-facturas%20con%20IA-8e75b2?style=flat-square"></p>
+
 # Autónomo
 
 En producción: https://app-autonomo.netlify.app
