@@ -3,14 +3,38 @@ import * as React from "react";
 import { RefreshCw } from "lucide-react";
 
 const MI_VERSION = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
-const CADA_MS = 60_000;
+const CADA_MS = 30_000;
+
+/** Limpia la caché del navegador/PWA y el service worker antes de recargar la versión publicada. */
+export async function forzarActualizacionApp(): Promise<void> {
+  try {
+    if ("caches" in window) {
+      const claves = await window.caches.keys();
+      await Promise.all(claves.map((k) => window.caches.delete(k)));
+    }
+  } catch {
+    /* ignorar si el navegador restringe CacheStorage */
+  }
+  try {
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+  } catch {
+    /* ignorar si no hay service worker */
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set("_v", String(Date.now()));
+  window.location.replace(url.toString());
+}
 
 /**
  * Avisa cuando hay una versión nueva de la app: aparece un botón verde «Actualizar» arriba a la derecha.
- * Al pulsarlo se recarga la página con la versión nueva (el trabajo sin guardar no se toca hasta ese momento).
+ * Al pulsarlo limpia la caché PWA y recarga la página con la versión nueva.
  */
 export function ActualizarVersion() {
   const [nueva, setNueva] = React.useState(false);
+  const [actualizando, setActualizando] = React.useState(false);
 
   React.useEffect(() => {
     let vivo = true;
@@ -39,12 +63,16 @@ export function ActualizarVersion() {
   return (
     <button
       type="button"
-      onClick={() => window.location.reload()}
-      className="fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[80] inline-flex animate-aparecer items-center gap-2 rounded-full bg-emerald-500 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-emerald-900/40 ring-1 ring-emerald-300/60 transition hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-200"
+      disabled={actualizando}
+      onClick={() => {
+        setActualizando(true);
+        void forzarActualizacionApp();
+      }}
+      className="fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[80] inline-flex animate-aparecer items-center gap-2 rounded-full bg-emerald-500 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-emerald-900/40 ring-1 ring-emerald-300/60 transition hover:bg-emerald-400 disabled:opacity-75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-200"
       aria-label="Hay una versión nueva de la aplicación: actualizar"
     >
-      <RefreshCw className="h-4 w-4" aria-hidden />
-      Actualizar
+      <RefreshCw className={`h-4 w-4 ${actualizando ? "animate-spin" : ""}`} aria-hidden />
+      {actualizando ? "Actualizando…" : "Actualizar"}
     </button>
   );
 }

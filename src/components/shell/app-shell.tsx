@@ -2,8 +2,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, Menu } from "lucide-react";
+import { LogOut, Menu, RefreshCw } from "lucide-react";
 import { NAV } from "./nav";
+import { forzarActualizacionApp } from "@/components/actualizar-version";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { Modal, HazLaser } from "@/components/glass";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const sb = useSupabase();
   const { empresa, email, rol } = useEmpresa();
   const [mas, setMas] = React.useState(false);
+  const [actualizando, setActualizando] = React.useState(false);
+
+  function actualizarApp() {
+    setActualizando(true);
+    void forzarActualizacionApp();
+  }
 
   async function salir() {
     purgarCache(); // nada de la empresa queda en memoria para el siguiente usuario de este navegador
@@ -66,18 +73,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="truncate text-muted-foreground">{email}</div>
           {rol === "asesor" && <div className="mt-1 inline-block rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300">Asesor · solo lectura</div>}
         </div>
-        <button onClick={salir} className="mt-3 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm text-muted-foreground transition hover:bg-white/8 hover:text-white">
+        <button
+          type="button"
+          onClick={actualizarApp}
+          disabled={actualizando}
+          className="mt-3 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm text-muted-foreground transition hover:bg-white/8 hover:text-white disabled:opacity-60"
+        >
+          <RefreshCw className={cn("h-4 w-4", actualizando && "animate-spin")} />
+          {actualizando ? "Actualizando…" : "Actualizar app"}
+        </button>
+        <button onClick={salir} className="mt-1 flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm text-muted-foreground transition hover:bg-white/8 hover:text-white">
           <LogOut className="h-4 w-4" /> Cerrar sesión
         </button>
       </aside>
 
       {/* Cabecera móvil */}
-      <header className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-3 lg:hidden">
         <Link href="/panel" className="flex items-center gap-2">
           <span className="logo-chico" />
           <span className="font-display text-lg">Autónomo</span>
         </Link>
-        <span className="max-w-[55%] truncate text-xs text-muted-foreground">{empresa.razon_social}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="max-w-[11rem] truncate text-xs text-muted-foreground">{empresa.razon_social}</span>
+          <button
+            type="button"
+            onClick={actualizarApp}
+            disabled={actualizando}
+            title="Actualizar aplicación"
+            aria-label="Actualizar aplicación"
+            className="glass-btn !px-2.5 !py-1.5 !text-xs shrink-0"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", actualizando && "animate-spin")} />
+            <span className="hidden xs:inline">Actualizar</span>
+          </button>
+        </div>
       </header>
 
       <main className="relative px-4 pb-32 pt-2 lg:ml-[18.5rem] lg:px-8 lg:pb-10 lg:pt-8">
@@ -104,6 +133,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <n.icon className="h-4 w-4" /> {n.label}
             </Link>
           ))}
+          <button type="button" onClick={actualizarApp} disabled={actualizando} className="glass-btn !justify-start">
+            <RefreshCw className={cn("h-4 w-4", actualizando && "animate-spin")} />
+            {actualizando ? "Actualizando…" : "Actualizar app"}
+          </button>
           <button onClick={salir} className="glass-btn !justify-start"><LogOut className="h-4 w-4" /> Salir</button>
         </div>
       </Modal>
