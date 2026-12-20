@@ -473,6 +473,8 @@ export type ContadoresTabs = {
 };
 
 const CLAVE_CERRADAS_LOCAL = (empresaId: string) => `autonomo:campanas-cerradas:${empresaId}`;
+/** Marca persistida en `motivo_pausa` cuando aún no se ha aplicado la migración 0031 (`cerrada_at`). */
+export const MARCA_CERRADA = "__CERRADA__";
 
 /** IDs cerrados en localStorage como respaldo mientras no se aplique la migración 0031 (cerrada_at). */
 export function leerCerradasLocales(empresaId: string): Set<string> {
@@ -509,8 +511,11 @@ export function quitarCerradaLocal(empresaId: string, campanaId: string): void {
   }
 }
 
-export function esCampanaCerrada(c: Pick<Campana, "id" | "cerrada_at">, locales?: ReadonlySet<string>): boolean {
-  return Boolean(c.cerrada_at) || Boolean(locales?.has(c.id));
+export function esCampanaCerrada(
+  c: Pick<Campana, "id" | "cerrada_at" | "motivo_pausa">,
+  locales?: ReadonlySet<string>,
+): boolean {
+  return Boolean(c.cerrada_at) || c.motivo_pausa === MARCA_CERRADA || Boolean(locales?.has(c.id));
 }
 
 function esFaltaColumnaCerrada(error: unknown): boolean {
@@ -563,13 +568,19 @@ export async function cerrarCampana(
   const cerradaAt = new Date().toISOString();
   const { error } = await sb
     .from("campanas")
-    .update({ cerrada_at: cerradaAt })
+    .update({ cerrada_at: cerradaAt, motivo_pausa: MARCA_CERRADA })
     .eq("id", campana.id)
     .eq("empresa_id", empresaId);
   if (error) {
     if (esFaltaColumnaCerrada(error)) {
+      const { error: errMarca } = await sb
+        .from("campanas")
+        .update({ motivo_pausa: MARCA_CERRADA })
+        .eq("id", campana.id)
+        .eq("empresa_id", empresaId);
       guardarCerradaLocal(empresaId, campana.id);
-      return { enBd: false, cerradaAt };
+      if (errMarca) throw new Error(errMsg(errMarca));
+      return { enBd: true, cerradaAt };
     }
     throw new Error(errMsg(error));
   }
@@ -585,12 +596,18 @@ export async function restaurarCampana(
   quitarCerradaLocal(empresaId, campanaId);
   const { error } = await sb
     .from("campanas")
-    .update({ cerrada_at: null })
+    .update({ cerrada_at: null, motivo_pausa: null })
     .eq("id", campanaId)
     .eq("empresa_id", empresaId);
   if (error) {
     if (esFaltaColumnaCerrada(error)) {
-      return { enBd: false };
+      const { error: errMarca } = await sb
+        .from("campanas")
+        .update({ motivo_pausa: null })
+        .eq("id", campanaId)
+        .eq("empresa_id", empresaId);
+      if (errMarca) throw new Error(errMsg(errMarca));
+      return { enBd: true };
     }
     throw new Error(errMsg(error));
   }

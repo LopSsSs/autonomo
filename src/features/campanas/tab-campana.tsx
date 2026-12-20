@@ -57,6 +57,7 @@ import {
   fechaHoraMadrid,
   horaMadrid,
   leerCerradasLocales,
+  MARCA_CERRADA,
   restaurarCampana,
   tiempoRelativo,
   type ContadoresTabs,
@@ -632,7 +633,7 @@ export function TabCampana({
               </div>
             )}
 
-            {campana.motivo_pausa && (
+            {campana.motivo_pausa && campana.motivo_pausa !== MARCA_CERRADA && (
               <div
                 role="alert"
                 className="mb-4 flex items-start gap-2 rounded-2xl border border-orange-400/35 bg-orange-500/10 px-4 py-3 text-sm text-orange-100"

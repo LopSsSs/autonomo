@@ -158,6 +158,7 @@ export function CampanasView() {
 
       {vista === "campana" && (
         <TabCampana
+          key="activas"
           modoVista="activas"
           campanaId={campanaId}
           onSeleccionarCampana={setCampanaId}
@@ -173,6 +174,7 @@ export function CampanasView() {
 
       {vista === "cerradas" && (
         <TabCampana
+          key="cerradas"
           modoVista="cerradas"
           campanaId={campanaCerradaId}
           onSeleccionarCampana={setCampanaCerradaId}
