@@ -16,7 +16,8 @@ export type PlantillaCampana = { id: string; empresa_id: string; nombre: string;
 export type Campana = {
   id: string; empresa_id: string; nombre: string; plantilla_id: string | null; asunto: string; cuerpo: string;
   modo: ModoCampana; estado: EstadoCampana; motivo_pausa: string | null; horario_laboral: boolean; tope_hora: number;
-  permite_reenvio: boolean; gate_aprobado_at: string | null; iniciada_at: string | null; terminada_at: string | null; created_at: string;
+  permite_reenvio: boolean; gate_aprobado_at: string | null; iniciada_at: string | null; terminada_at: string | null;
+  cerrada_at?: string | null; created_at: string;
 };
 export type EnvioCampana = {
   id: string; campana_id: string; empresa_id: string; contacto_id: string | null; email: string; nombre: string; empresa_nombre: string;

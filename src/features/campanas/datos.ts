@@ -469,24 +469,66 @@ export type ContadoresTabs = {
   bajas: number;
   respuestasTotal: number;
   respuestasPorContestar: number;
+  campanasCerradas: number;
 };
 
+const CLAVE_CERRADAS_LOCAL = (empresaId: string) => `autonomo:campanas-cerradas:${empresaId}`;
+
+/** IDs cerrados en localStorage como respaldo mientras no se aplique la migración 0031 (cerrada_at). */
+export function leerCerradasLocales(empresaId: string): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(CLAVE_CERRADAS_LOCAL(empresaId));
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? new Set(parsed.filter((x): x is string => typeof x === "string")) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function guardarCerradaLocal(empresaId: string, campanaId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const actuales = leerCerradasLocales(empresaId);
+    actuales.add(campanaId);
+    window.localStorage.setItem(CLAVE_CERRADAS_LOCAL(empresaId), JSON.stringify([...actuales]));
+  } catch {
+    // Sin almacenamiento local disponible: ignorar silenciosamente.
+  }
+}
+
+export function esCampanaCerrada(c: Pick<Campana, "id" | "cerrada_at">, locales?: ReadonlySet<string>): boolean {
+  return Boolean(c.cerrada_at) || Boolean(locales?.has(c.id));
+}
+
+function esFaltaColumnaCerrada(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = "code" in error ? String((error as { code?: unknown }).code ?? "") : "";
+  const msg = "message" in error ? String((error as { message?: unknown }).message ?? "") : "";
+  return code === "42703" || code === "PGRST204" || msg.includes("cerrada_at");
+}
+
 export async function cargarContadores(sb: ClienteSb, empresaId: string): Promise<ContadoresTabs> {
-  const [resContactos, resBajas, resRespuestas] = await Promise.all([
+  const [resContactos, resBajas, resRespuestas, campanas] = await Promise.all([
     sb.from("campana_contactos").select("id", { count: "exact", head: true }).eq("empresa_id", empresaId),
     sb.from("campana_bajas").select("email", { count: "exact", head: true }).eq("empresa_id", empresaId),
     traerTodo<{ estado: EstadoRespuesta; clasificacion: RespuestaCampana["clasificacion"] }>((desde, hasta) =>
       sb.from("campana_respuestas").select("estado,clasificacion").eq("empresa_id", empresaId).range(desde, hasta),
     ),
+    cargarCampanas(sb, empresaId),
   ]);
   if (resContactos.error) throw new Error(errMsg(resContactos.error));
   if (resBajas.error) throw new Error(errMsg(resBajas.error));
   const respuestasPorContestar = resRespuestas.filter(esPorContestar).length;
+  const locales = leerCerradasLocales(empresaId);
+  const campanasCerradas = campanas.filter((c) => esCampanaCerrada(c, locales)).length;
   return {
     contactos: resContactos.count ?? 0,
     bajas: resBajas.count ?? 0,
     respuestasTotal: resRespuestas.length,
     respuestasPorContestar,
+    campanasCerradas,
   };
 }
 
@@ -496,6 +538,69 @@ export async function ejecutarAccionCampana(sb: ClienteSb, campanaId: string, ac
   const { data, error } = await sb.rpc("camp_accion", { p_campana: campanaId, p_accion: accion });
   if (error) throw new Error(errMsg(error));
   return String(data) as EstadoCampana;
+}
+
+/** Cierra una campaña para moverla a «Campañas cerradas» sin borrar su historial. Si aún estaba activa, la detiene antes. */
+export async function cerrarCampana(
+  sb: ClienteSb,
+  empresaId: string,
+  campana: Pick<Campana, "id" | "estado">,
+): Promise<{ enBd: boolean; cerradaAt: string }> {
+  if (campana.estado !== "terminada" && campana.estado !== "detenida") {
+    await ejecutarAccionCampana(sb, campana.id, "detener");
+  }
+  const cerradaAt = new Date().toISOString();
+  const { error } = await sb
+    .from("campanas")
+    .update({ cerrada_at: cerradaAt })
+    .eq("id", campana.id)
+    .eq("empresa_id", empresaId);
+  if (error) {
+    if (esFaltaColumnaCerrada(error)) {
+      guardarCerradaLocal(empresaId, campana.id);
+      return { enBd: false, cerradaAt };
+    }
+    throw new Error(errMsg(error));
+  }
+  return { enBd: true, cerradaAt };
+}
+
+/** Marca un conjunto concreto de contactos como «limpieza = pendiente» si todavía están en «no». */
+export async function marcarLimpiezaPendiente(
+  sb: ClienteSb,
+  empresaId: string,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  for (const lote of dividirEnLotes(ids, 200)) {
+    const { error } = await sb
+      .from("campana_contactos")
+      .update({ limpieza: "pendiente" })
+      .eq("empresa_id", empresaId)
+      .eq("limpieza", "no")
+      .in("id", lote);
+    if (error) throw new Error(errMsg(error));
+  }
+}
+
+/** Carga una lista concreta de contactos por ID (por lotes, para comprobar el estado de limpieza con IA). */
+export async function cargarContactosPorIds(
+  sb: ClienteSb,
+  empresaId: string,
+  ids: readonly string[],
+): Promise<ContactoCampana[]> {
+  if (ids.length === 0) return [];
+  const acum: ContactoCampana[] = [];
+  for (const lote of dividirEnLotes(ids, 200)) {
+    const { data, error } = await sb
+      .from("campana_contactos")
+      .select(COLS_CONTACTO)
+      .eq("empresa_id", empresaId)
+      .in("id", lote);
+    if (error) throw new Error(errMsg(error));
+    if (data) acum.push(...(data as ContactoCampana[]));
+  }
+  return acum;
 }
 
 export async function registrarBajaManual(

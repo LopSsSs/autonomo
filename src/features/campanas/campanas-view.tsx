@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Send, Upload } from "lucide-react";
+import { Send } from "lucide-react";
 import { Button, ErrorBox, PageHeader, Tabs } from "@/components/glass";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { SoloEscritura } from "@/components/solo-escritura";
@@ -18,13 +18,14 @@ import { TabCampana } from "./tab-campana";
 import { TabContactos } from "./tab-contactos";
 import { TabRespuestas } from "./tab-respuestas";
 
-type Vista = "campana" | "contactos" | "respuestas" | "ajustes";
+type Vista = "campana" | "cerradas" | "contactos" | "respuestas" | "ajustes";
 
 const CONTADORES_INICIALES: ContadoresTabs = {
   contactos: 0,
   bajas: 0,
   respuestasTotal: 0,
   respuestasPorContestar: 0,
+  campanasCerradas: 0,
 };
 
 /** Vista principal de la pestaña «Campañas» (captación por correo uno a uno, gestionada por el trabajador). */
@@ -34,6 +35,7 @@ export function CampanasView() {
 
   const [vista, setVista] = React.useState<Vista>("campana");
   const [campanaId, setCampanaId] = React.useState<string | null>(null);
+  const [campanaCerradaId, setCampanaCerradaId] = React.useState<string | null>(null);
   const [plantillas, setPlantillas] = React.useState<PlantillaCampana[]>([]);
   const [contadores, setContadores] = React.useState<ContadoresTabs>(CONTADORES_INICIALES);
   const [claveRefresco, setClaveRefresco] = React.useState(0);
@@ -75,9 +77,17 @@ export function CampanasView() {
       res.saltados > 0
         ? ` (${res.saltados} ${res.saltados === 1 ? "contacto saltado" : "contactos saltados"} al renderizar)`
         : "";
+    const detalleIa = res.limpiadosConIa ? " · nombres limpiados con IA" : "";
     setAvisoGlobal(
-      `Campaña «${res.nombre}» creada como borrador con ${res.insertados} envíos en cola${detalleSaltados}. Pulsa «Iniciar» para enviar los 10 primeros.`,
+      `Campaña «${res.nombre}» lista para empezar con ${res.insertados} envíos en cola${detalleIa}${detalleSaltados}. Pulsa «Iniciar» para enviar los 10 primeros.`,
     );
+    void refrescarContadores();
+  };
+
+  const alCerrarCampana = (nombreCampana: string) => {
+    setCampanaId(null);
+    setClaveRefresco((n) => n + 1);
+    setAvisoGlobal(`Campaña «${nombreCampana}» cerrada y guardada en «Campañas cerradas».`);
     void refrescarContadores();
   };
 
@@ -101,9 +111,6 @@ export function CampanasView() {
         subtitle="Captación de clientes por correo · uno a uno, a ritmo humano"
         actions={
           <SoloEscritura>
-            <Button icon={<Upload className="h-4 w-4" />} onClick={() => setAbrirImportar(true)}>
-              Importar Excel
-            </Button>
             <Button variant="primary" icon={<Send className="h-4 w-4" />} onClick={() => setAbrirNueva(true)}>
               Nueva campaña
             </Button>
@@ -131,7 +138,8 @@ export function CampanasView() {
           value={vista}
           onChange={setVista}
           items={[
-            { id: "campana", label: "Campaña" },
+            { id: "campana", label: "Campaña activa" },
+            { id: "cerradas", label: "Campañas cerradas", count: contadores.campanasCerradas },
             { id: "contactos", label: "Contactos", count: contadores.contactos },
             { id: "respuestas", label: "Respuestas", count: contadores.respuestasPorContestar },
             { id: "ajustes", label: "Ajustes" },
@@ -141,6 +149,7 @@ export function CampanasView() {
 
       {vista === "campana" && (
         <TabCampana
+          modoVista="activas"
           campanaId={campanaId}
           onSeleccionarCampana={setCampanaId}
           plantillas={plantillas}
@@ -148,6 +157,21 @@ export function CampanasView() {
           claveRefresco={claveRefresco}
           onRefrescarContadores={refrescarContadores}
           onAbrirNueva={() => setAbrirNueva(true)}
+          onCampanaCerrada={alCerrarCampana}
+        />
+      )}
+
+      {vista === "cerradas" && (
+        <TabCampana
+          modoVista="cerradas"
+          campanaId={campanaCerradaId}
+          onSeleccionarCampana={setCampanaCerradaId}
+          plantillas={plantillas}
+          contadores={contadores}
+          claveRefresco={claveRefresco}
+          onRefrescarContadores={refrescarContadores}
+          onAbrirNueva={() => setAbrirNueva(true)}
+          onCampanaCerrada={alCerrarCampana}
         />
       )}
 

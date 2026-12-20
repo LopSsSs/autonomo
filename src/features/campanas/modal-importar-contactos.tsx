@@ -28,12 +28,15 @@ export type ResultadoImportarModal = {
   duplicados: number;
   invalidos: number;
   limpiarIa: boolean;
+  emailsImportados: string[];
 };
 
 type Props = {
   abierto: boolean;
   onCerrar: () => void;
   onImportado: (resumen: ResultadoImportarModal) => void;
+  /** Si es false, oculta la casilla de limpieza IA (p. ej. cuando se gestiona desde «Nueva campaña»). */
+  mostrarLimpiezaIa?: boolean;
 };
 
 const MAPA_VACIO: Mapa = { email: -1, nombre: -1, empresa: -1, telefono: -1, telefono2: -1 };
@@ -50,7 +53,12 @@ function etiquetaColumna(filas: readonly string[][], indice: number, tieneCabece
   return `${letra} — (vacía)`;
 }
 
-export function ModalImportarContactos({ abierto, onCerrar, onImportado }: Props) {
+export function ModalImportarContactos({
+  abierto,
+  onCerrar,
+  onImportado,
+  mostrarLimpiezaIa = true,
+}: Props) {
   const sb = useSupabase();
   const { empresa } = useEmpresa();
   const puedeEscribir = usePuedeEscribir();
@@ -201,6 +209,7 @@ export function ModalImportarContactos({ abierto, onCerrar, onImportado }: Props
         duplicados: resultado.duplicados,
         invalidos: resultado.invalidos.length,
         limpiarIa,
+        emailsImportados: resultado.validos.map((c) => normalizarEmail(c.email)),
       });
       onCerrar();
     } catch (e: unknown) {
@@ -369,23 +378,25 @@ export function ModalImportarContactos({ abierto, onCerrar, onImportado }: Props
                   </div>
                 )}
 
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={limpiarIa}
-                    onChange={(e) => setLimpiarIa(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-orange-500"
-                  />
-                  <span>
-                    <span className="inline-flex items-center gap-1.5 font-medium">
-                      <Sparkles className="h-3.5 w-3.5 text-orange-300" aria-hidden />
-                      Limpiar nombres con IA
+                {mostrarLimpiezaIa && (
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={limpiarIa}
+                      onChange={(e) => setLimpiarIa(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-orange-500"
+                    />
+                    <span>
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <Sparkles className="h-3.5 w-3.5 text-orange-300" aria-hidden />
+                        Limpiar nombres con IA
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        Marca los contactos importados como «limpieza pendiente» para que el trabajador normalice mayúsculas, nombres y empresas (conservando el original).
+                      </span>
                     </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">
-                      Marca los contactos importados como «limpieza pendiente» para que el trabajador normalice mayúsculas, nombres y empresas (conservando el original).
-                    </span>
-                  </span>
-                </label>
+                  </label>
+                )}
               </>
             )}
           </>

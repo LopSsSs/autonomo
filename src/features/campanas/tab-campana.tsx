@@ -3,8 +3,10 @@ import * as React from "react";
 import {
   Activity,
   AlertTriangle,
+  Archive,
   Ban,
   Check,
+  CheckCircle2,
   Clock,
   MailCheck,
   MessageSquareReply,
@@ -47,15 +49,20 @@ import {
   cargarDetalleCampana,
   cargarEnviadosHoy,
   cargarTrabajador,
+  cerrarCampana,
   cuentaAtras,
   ejecutarAccionCampana,
+  esCampanaCerrada,
+  fechaHoraMadrid,
   horaMadrid,
+  leerCerradasLocales,
   tiempoRelativo,
   type ContadoresTabs,
   type ResumenEnvios,
 } from "./datos";
 
 type Props = {
+  modoVista: "activas" | "cerradas";
   campanaId: string | null;
   onSeleccionarCampana: (id: string | null) => void;
   plantillas: readonly PlantillaCampana[];
@@ -63,11 +70,13 @@ type Props = {
   claveRefresco: number;
   onRefrescarContadores: () => Promise<void>;
   onAbrirNueva: () => void;
+  onCampanaCerrada: (nombre: string) => void;
 };
 
 const INTERVALO_POLL_MS = 5_000;
 
 export function TabCampana({
+  modoVista,
   campanaId,
   onSeleccionarCampana,
   plantillas,
@@ -75,10 +84,12 @@ export function TabCampana({
   claveRefresco,
   onRefrescarContadores,
   onAbrirNueva,
+  onCampanaCerrada,
 }: Props) {
   const sb = useSupabase();
   const { empresa } = useEmpresa();
   const puedeEscribir = usePuedeEscribir();
+  const esCerradas = modoVista === "cerradas";
 
   const [campanas, setCampanas] = React.useState<Campana[] | null>(null);
   const [envios, setEnvios] = React.useState<EnvioCampana[]>([]);
@@ -87,7 +98,7 @@ export function TabCampana({
   const [trabajador, setTrabajador] = React.useState<EstadoTrabajador | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [ocupadoAccion, setOcupadoAccion] = React.useState<AccionCampana | null>(null);
+  const [ocupadoAccion, setOcupadoAccion] = React.useState<AccionCampana | "cerrar" | null>(null);
   const [ocupadoEnvioId, setOcupadoEnvioId] = React.useState<string | null>(null);
   const [confirmarDetener, setConfirmarDetener] = React.useState(false);
   const [verCorreos, setVerCorreos] = React.useState(false);
@@ -103,11 +114,13 @@ export function TabCampana({
     if (enVueloRef.current) return;
     enVueloRef.current = true;
     try {
-      const [lista, hoy, trab] = await Promise.all([
+      const [todas, hoy, trab] = await Promise.all([
         cargarCampanas(sb, empresa.id),
         cargarEnviadosHoy(sb, empresa.id),
         cargarTrabajador(sb, empresa.id),
       ]);
+      const locales = leerCerradasLocales(empresa.id);
+      const lista = todas.filter((c) => (esCerradas ? esCampanaCerrada(c, locales) : !esCampanaCerrada(c, locales)));
       setCampanas(lista);
       setEnviadosHoy(hoy);
       setTrabajador(trab);
@@ -138,7 +151,7 @@ export function TabCampana({
     } finally {
       enVueloRef.current = false;
     }
-  }, [sb, empresa.id, onSeleccionarCampana, onRefrescarContadores]);
+  }, [sb, empresa.id, esCerradas, onSeleccionarCampana, onRefrescarContadores]);
 
   // Carga inicial y al cambiar la campaña seleccionada o la clave de refresco.
   React.useEffect(() => {
@@ -234,6 +247,22 @@ export function TabCampana({
     }
   };
 
+  const lanzarCerrar = async () => {
+    if (!campana || !puedeEscribir) return;
+    setOcupadoAccion("cerrar");
+    setError(null);
+    try {
+      const nombreCerrada = campana.nombre;
+      await cerrarCampana(sb, empresa.id, campana);
+      onCampanaCerrada(nombreCerrada);
+      await recargar(true);
+    } catch (e: unknown) {
+      setError(errMsg(e));
+    } finally {
+      setOcupadoAccion(null);
+    }
+  };
+
   const resolverIncierto = async (envio: EnvioCampana, salio: boolean) => {
     if (!puedeEscribir) return;
     setOcupadoEnvioId(envio.id);
@@ -279,7 +308,10 @@ export function TabCampana({
 
       {campanas && campanas.length > 0 && (
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <Field label="Campaña activa en pantalla" className="w-full max-w-md">
+          <Field
+            label={esCerradas ? "Campaña cerrada en pantalla" : "Campaña activa en pantalla"}
+            className="w-full max-w-md"
+          >
             <Select
               value={campana?.id ?? ""}
               onChange={(e) => onSeleccionarCampana(e.target.value || null)}
@@ -291,68 +323,82 @@ export function TabCampana({
               ))}
             </Select>
           </Field>
-          <span className="text-xs text-muted-foreground">
-            Actualización automática cada 5 s mientras esta pestaña está visible.
-          </span>
+          {!esCerradas && (
+            <span className="text-xs text-muted-foreground">
+              Actualización automática cada 5 s mientras esta pestaña está visible.
+            </span>
+          )}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Enviados hoy"
-          value={enviadosHoy}
-          hint={`tope ${campana?.tope_hora ?? 500}/hora`}
-          icon={<MailCheck className="h-4 w-4" />}
-          tone="acento"
-        />
-        <Stat
-          label="En cola"
-          value={resumen?.pendientes ?? 0}
-          hint={
-            resumen && resumen.inciertos > 0
-              ? `${resumen.inciertos} por revisar`
-              : resumen && resumen.enviando > 0
-                ? "1 enviando ahora"
-                : campana
-                  ? `de ${resumen?.total ?? 0} en esta campaña`
-                  : "sin campaña"
-          }
-          icon={<Clock className="h-4 w-4" />}
-        />
-        <Stat
-          label="Respuestas por contestar"
-          value={contadores.respuestasPorContestar}
-          hint={`${contadores.respuestasTotal} en total`}
-          icon={<MessageSquareReply className="h-4 w-4" />}
-          tone="ok"
-        />
-        <Stat
-          label="Bajas"
-          value={contadores.bajas}
-          hint="nunca se vuelve a escribir"
-          icon={<Ban className="h-4 w-4" />}
-          tone="bad"
-        />
-      </div>
+      {!esCerradas && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat
+            label="Enviados hoy"
+            value={enviadosHoy}
+            hint={`tope ${campana?.tope_hora ?? 500}/hora`}
+            icon={<MailCheck className="h-4 w-4" />}
+            tone="acento"
+          />
+          <Stat
+            label="En cola"
+            value={resumen?.pendientes ?? 0}
+            hint={
+              resumen && resumen.inciertos > 0
+                ? `${resumen.inciertos} por revisar`
+                : resumen && resumen.enviando > 0
+                  ? "1 enviando ahora"
+                  : campana
+                    ? `de ${resumen?.total ?? 0} en esta campaña`
+                    : "sin campaña"
+            }
+            icon={<Clock className="h-4 w-4" />}
+          />
+          <Stat
+            label="Respuestas por contestar"
+            value={contadores.respuestasPorContestar}
+            hint={`${contadores.respuestasTotal} en total`}
+            icon={<MessageSquareReply className="h-4 w-4" />}
+            tone="ok"
+          />
+          <Stat
+            label="Bajas"
+            value={contadores.bajas}
+            hint="nunca se vuelve a escribir"
+            icon={<Ban className="h-4 w-4" />}
+            tone="bad"
+          />
+        </div>
+      )}
 
       {!campana ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <Card className="lg:col-span-2">
+        esCerradas ? (
+          <Card>
             <EmptyState
-              icon={<Send className="h-8 w-8" />}
-              title="Aún no has creado ninguna campaña"
-              text="Crea una campaña en modo simulación o real a partir de tus contactos importados. Siempre revisas los 10 primeros correos antes del ritmo continuo."
-              action={
-                <SoloEscritura>
-                  <Button variant="primary" icon={<Send className="h-4 w-4" />} onClick={onAbrirNueva}>
-                    Nueva campaña
-                  </Button>
-                </SoloEscritura>
-              }
+              icon={<Archive className="h-8 w-8" />}
+              title="Todavía no hay campañas cerradas"
+              text="Cuando termine una campaña y pulses «Cerrar campaña», se guardará aquí con todo su historial y los correos enviados."
             />
           </Card>
-          <TarjetaTrabajador trabajador={trabajador} vivo={vivo} faltan={faltan} ahora={ahora} modoCampana={null} />
-        </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <Card className="lg:col-span-2">
+              <EmptyState
+                icon={<Send className="h-8 w-8" />}
+                title="No hay ninguna campaña activa"
+                text="Pulsa «Nueva campaña» para importar un Excel o usar tus contactos, limpiarlos con IA y dejarla lista para empezar."
+                action={
+                  <SoloEscritura>
+                    <Button variant="primary" icon={<Send className="h-4 w-4" />} onClick={onAbrirNueva}>
+                      Nueva campaña
+                    </Button>
+                  </SoloEscritura>
+                }
+              />
+            </Card>
+            <TarjetaTrabajador trabajador={trabajador} vivo={vivo} faltan={faltan} ahora={ahora} modoCampana={null} />
+          </div>
+        )
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Panel className="lg:col-span-2">
@@ -370,75 +416,116 @@ export function TabCampana({
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {plantillaNombre ? `Plantilla «${plantillaNombre}»` : `Asunto: «${campana.asunto}»`}
-                  {(campana.estado === "gate" || campana.estado === "en_marcha") && faltan
+                  {esCerradas && (campana.cerrada_at || campana.terminada_at)
+                    ? ` · cerrada el ${fechaHoraMadrid(campana.cerrada_at ?? campana.terminada_at)}`
+                    : ""}
+                  {!esCerradas && (campana.estado === "gate" || campana.estado === "en_marcha") && faltan
                     ? ` · siguiente envío en ${faltan}`
                     : ""}
                 </p>
               </div>
 
-              <SoloEscritura>
-                <div className="flex flex-wrap gap-2">
-                  {campana.estado === "borrador" && (
-                    <Button
-                      variant="primary"
-                      icon={<Play className="h-4 w-4" />}
-                      loading={ocupadoAccion === "iniciar"}
-                      disabled={ocupadoAccion !== null}
-                      onClick={() => void lanzarAccion("iniciar")}
-                    >
-                      Iniciar
-                    </Button>
-                  )}
-                  {campana.estado === "pausada" && (
-                    <Button
-                      variant="primary"
-                      icon={<Play className="h-4 w-4" />}
-                      loading={ocupadoAccion === "reanudar"}
-                      disabled={ocupadoAccion !== null}
-                      onClick={() => void lanzarAccion("reanudar")}
-                    >
-                      Reanudar
-                    </Button>
-                  )}
-                  {campana.estado === "revision" && (
-                    <Button
-                      variant="primary"
-                      icon={<Check className="h-4 w-4" />}
-                      loading={ocupadoAccion === "aprobar"}
-                      disabled={ocupadoAccion !== null}
-                      onClick={() => void lanzarAccion("aprobar")}
-                    >
-                      Aprobar
-                    </Button>
-                  )}
-                  {(campana.estado === "gate" || campana.estado === "revision" || campana.estado === "en_marcha") && (
-                    <Button
-                      icon={<Pause className="h-4 w-4" />}
-                      loading={ocupadoAccion === "pausar"}
-                      disabled={ocupadoAccion !== null}
-                      onClick={() => void lanzarAccion("pausar")}
-                    >
-                      Pausar
-                    </Button>
-                  )}
-                  {campana.estado !== "terminada" && campana.estado !== "detenida" && (
-                    <Button
-                      variant="danger"
-                      icon={<Square className="h-3.5 w-3.5" />}
-                      disabled={ocupadoAccion !== null}
-                      onClick={() => setConfirmarDetener(true)}
-                    >
-                      Detener
-                    </Button>
-                  )}
-                  {(resumen?.enviados ?? 0) + (resumen?.simulados ?? 0) > 0 && (
-                    <Button icon={<MailCheck className="h-4 w-4" />} onClick={() => setVerCorreos(true)}>
-                      Ver correos
-                    </Button>
-                  )}
-                </div>
-              </SoloEscritura>
+              <div className="flex flex-wrap gap-2">
+                {!esCerradas && (
+                  <SoloEscritura>
+                    {campana.estado === "borrador" && (
+                      <Button
+                        variant="primary"
+                        icon={<Play className="h-4 w-4" />}
+                        loading={ocupadoAccion === "iniciar"}
+                        disabled={ocupadoAccion !== null}
+                        onClick={() => void lanzarAccion("iniciar")}
+                      >
+                        Iniciar
+                      </Button>
+                    )}
+                    {campana.estado === "pausada" && (
+                      <Button
+                        variant="primary"
+                        icon={<Play className="h-4 w-4" />}
+                        loading={ocupadoAccion === "reanudar"}
+                        disabled={ocupadoAccion !== null}
+                        onClick={() => void lanzarAccion("reanudar")}
+                      >
+                        Reanudar
+                      </Button>
+                    )}
+                    {campana.estado === "revision" && (
+                      <Button
+                        variant="primary"
+                        icon={<Check className="h-4 w-4" />}
+                        loading={ocupadoAccion === "aprobar"}
+                        disabled={ocupadoAccion !== null}
+                        onClick={() => void lanzarAccion("aprobar")}
+                      >
+                        Aprobar
+                      </Button>
+                    )}
+                    {(campana.estado === "gate" || campana.estado === "revision" || campana.estado === "en_marcha") && (
+                      <Button
+                        icon={<Pause className="h-4 w-4" />}
+                        loading={ocupadoAccion === "pausar"}
+                        disabled={ocupadoAccion !== null}
+                        onClick={() => void lanzarAccion("pausar")}
+                      >
+                        Pausar
+                      </Button>
+                    )}
+                    {campana.estado !== "terminada" && campana.estado !== "detenida" && (
+                      <Button
+                        variant="danger"
+                        icon={<Square className="h-3.5 w-3.5" />}
+                        disabled={ocupadoAccion !== null}
+                        onClick={() => setConfirmarDetener(true)}
+                      >
+                        Detener
+                      </Button>
+                    )}
+                    {(campana.estado === "terminada" || campana.estado === "detenida") && (
+                      <Button
+                        variant="primary"
+                        icon={<Archive className="h-4 w-4" />}
+                        loading={ocupadoAccion === "cerrar"}
+                        disabled={ocupadoAccion !== null}
+                        onClick={() => void lanzarCerrar()}
+                      >
+                        Cerrar campaña
+                      </Button>
+                    )}
+                  </SoloEscritura>
+                )}
+                {(resumen?.enviados ?? 0) + (resumen?.simulados ?? 0) > 0 && (
+                  <Button icon={<MailCheck className="h-4 w-4" />} onClick={() => setVerCorreos(true)}>
+                    Ver correos
+                  </Button>
+                )}
+              </div>
             </div>
+
+            {!esCerradas && campana.estado === "terminada" && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 px-4 py-3.5 text-sm text-emerald-100">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" aria-hidden />
+                  <div>
+                    <div className="font-semibold">Campaña completada</div>
+                    <p className="mt-0.5 text-emerald-100/90">
+                      Ya han salido todos los correos de esta campaña. Pulsa «Cerrar campaña» para guardarla en «Campañas cerradas» y dejar despejada la vista para la siguiente.
+                    </p>
+                  </div>
+                </div>
+                <SoloEscritura>
+                  <Button
+                    variant="primary"
+                    icon={<Archive className="h-4 w-4" />}
+                    loading={ocupadoAccion === "cerrar"}
+                    disabled={ocupadoAccion !== null}
+                    onClick={() => void lanzarCerrar()}
+                  >
+                    Cerrar campaña
+                  </Button>
+                </SoloEscritura>
+              </div>
+            )}
 
             {campana.motivo_pausa && (
               <div
@@ -586,47 +673,78 @@ export function TabCampana({
           </Panel>
 
           <div className="grid content-start gap-4">
-            <TarjetaTrabajador
-              trabajador={trabajador}
-              vivo={vivo}
-              faltan={faltan}
-              ahora={ahora}
-              modoCampana={campana.modo}
-            />
-
-            <Card>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-orange-300" aria-hidden />
-                  <h3 className="font-semibold">Revisión 10/10</h3>
+            {esCerradas ? (
+              <Card>
+                <div className="mb-2 flex items-center gap-2">
+                  <Archive className="h-4 w-4 text-orange-300" aria-hidden />
+                  <h3 className="font-semibold">Resumen histórico</h3>
                 </div>
-                <span className="num text-xs text-muted-foreground">
-                  {campana.gate_aprobado_at ? "10/10" : `${gateCompletados}/${TAMANO_GATE}`}
-                </span>
-              </div>
-              <p className="mb-3 text-sm text-muted-foreground">
-                {campana.gate_aprobado_at
-                  ? "Los 10 primeros ya salieron y aprobaste el ritmo continuo."
-                  : campana.estado === "revision"
-                    ? "Revisa en tu buzón los 10 primeros y, si están bien, aprueba el ritmo continuo."
-                    : campana.estado === "gate"
-                      ? `Enviando el bloque inicial (${gateCompletados} de ${TAMANO_GATE}). Al llegar a 10 se detendrá para tu revisión.`
-                      : "Al iniciar, enviará primero 10 correos y se detendrá hasta que los revises en tu buzón."}
-              </p>
-              <div className="flex gap-1" aria-hidden="true">
-                {Array.from({ length: TAMANO_GATE }, (_, i) => {
-                  const lleno = campana.gate_aprobado_at !== null || i < gateCompletados;
-                  const color = campana.gate_aprobado_at
-                    ? "bg-emerald-400/80"
-                    : campana.estado === "revision"
-                      ? "bg-blue-400/80"
-                      : lleno
-                        ? "bg-orange-400/85"
-                        : "bg-white/10";
-                  return <span key={i} className={`h-2 flex-1 rounded-full ${color}`} />;
-                })}
-              </div>
-            </Card>
+                <ul className="space-y-1.5 text-sm text-muted-foreground">
+                  <li>
+                    Creada: <span className="num text-foreground">{fechaHoraMadrid(campana.created_at)}</span>
+                  </li>
+                  {campana.iniciada_at && (
+                    <li>
+                      Iniciada: <span className="num text-foreground">{fechaHoraMadrid(campana.iniciada_at)}</span>
+                    </li>
+                  )}
+                  {campana.terminada_at && (
+                    <li>
+                      Terminada: <span className="num text-foreground">{fechaHoraMadrid(campana.terminada_at)}</span>
+                    </li>
+                  )}
+                  {campana.cerrada_at && (
+                    <li>
+                      Cerrada: <span className="num text-foreground">{fechaHoraMadrid(campana.cerrada_at)}</span>
+                    </li>
+                  )}
+                </ul>
+              </Card>
+            ) : (
+              <>
+                <TarjetaTrabajador
+                  trabajador={trabajador}
+                  vivo={vivo}
+                  faltan={faltan}
+                  ahora={ahora}
+                  modoCampana={campana.modo}
+                />
+
+                <Card>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 text-orange-300" aria-hidden />
+                      <h3 className="font-semibold">Revisión 10/10</h3>
+                    </div>
+                    <span className="num text-xs text-muted-foreground">
+                      {campana.gate_aprobado_at ? "10/10" : `${gateCompletados}/${TAMANO_GATE}`}
+                    </span>
+                  </div>
+                  <p className="mb-3 text-sm text-muted-foreground">
+                    {campana.gate_aprobado_at
+                      ? "Los 10 primeros ya salieron y aprobaste el ritmo continuo."
+                      : campana.estado === "revision"
+                        ? "Revisa en tu buzón los 10 primeros y, si están bien, aprueba el ritmo continuo."
+                        : campana.estado === "gate"
+                          ? `Enviando el bloque inicial (${gateCompletados} de ${TAMANO_GATE}). Al llegar a 10 se detendrá para tu revisión.`
+                          : "Al iniciar, enviará primero 10 correos y se detendrá hasta que los revises en tu buzón."}
+                  </p>
+                  <div className="flex gap-1" aria-hidden="true">
+                    {Array.from({ length: TAMANO_GATE }, (_, i) => {
+                      const lleno = campana.gate_aprobado_at !== null || i < gateCompletados;
+                      const color = campana.gate_aprobado_at
+                        ? "bg-emerald-400/80"
+                        : campana.estado === "revision"
+                          ? "bg-blue-400/80"
+                          : lleno
+                            ? "bg-orange-400/85"
+                            : "bg-white/10";
+                      return <span key={i} className={`h-2 flex-1 rounded-full ${color}`} />;
+                    })}
+                  </div>
+                </Card>
+              </>
+            )}
 
             <Card>
               <div className="mb-2 flex items-center justify-between gap-2">
