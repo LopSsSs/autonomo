@@ -91,6 +91,15 @@ export function CampanasView() {
     void refrescarContadores();
   };
 
+  const alRestaurarCampana = (idRestaurada: string, nombreCampana: string) => {
+    setCampanaCerradaId(null);
+    setCampanaId(idRestaurada);
+    setVista("campana");
+    setClaveRefresco((n) => n + 1);
+    setAvisoGlobal(`Campaña «${nombreCampana}» restaurada en «Campaña activa».`);
+    void refrescarContadores();
+  };
+
   const alImportarContactos = (res: ResultadoImportarModal) => {
     setVista("contactos");
     setClaveRefresco((n) => n + 1);
@@ -158,6 +167,7 @@ export function CampanasView() {
           onRefrescarContadores={refrescarContadores}
           onAbrirNueva={() => setAbrirNueva(true)}
           onCampanaCerrada={alCerrarCampana}
+          onCampanaRestaurada={alRestaurarCampana}
         />
       )}
 
@@ -172,6 +182,7 @@ export function CampanasView() {
           onRefrescarContadores={refrescarContadores}
           onAbrirNueva={() => setAbrirNueva(true)}
           onCampanaCerrada={alCerrarCampana}
+          onCampanaRestaurada={alRestaurarCampana}
         />
       )}
 

@@ -24,6 +24,7 @@ import {
   EmptyState,
   ErrorBox,
   Field,
+  Input,
   Modal,
   Panel,
   Select,
@@ -56,6 +57,7 @@ import {
   fechaHoraMadrid,
   horaMadrid,
   leerCerradasLocales,
+  restaurarCampana,
   tiempoRelativo,
   type ContadoresTabs,
   type ResumenEnvios,
@@ -71,6 +73,7 @@ type Props = {
   onRefrescarContadores: () => Promise<void>;
   onAbrirNueva: () => void;
   onCampanaCerrada: (nombre: string) => void;
+  onCampanaRestaurada: (id: string, nombre: string) => void;
 };
 
 const INTERVALO_POLL_MS = 5_000;
@@ -85,6 +88,7 @@ export function TabCampana({
   onRefrescarContadores,
   onAbrirNueva,
   onCampanaCerrada,
+  onCampanaRestaurada,
 }: Props) {
   const sb = useSupabase();
   const { empresa } = useEmpresa();
@@ -98,12 +102,14 @@ export function TabCampana({
   const [trabajador, setTrabajador] = React.useState<EstadoTrabajador | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  const [ocupadoAccion, setOcupadoAccion] = React.useState<AccionCampana | "cerrar" | null>(null);
+  const [ocupadoAccion, setOcupadoAccion] = React.useState<AccionCampana | "cerrar" | "cerrar_todas" | "restaurar" | null>(null);
   const [ocupadoEnvioId, setOcupadoEnvioId] = React.useState<string | null>(null);
   const [confirmarDetener, setConfirmarDetener] = React.useState(false);
   const [verCorreos, setVerCorreos] = React.useState(false);
-  // Tope por hora mientras se arrastra la barra (null = el guardado en la campaña).
+  // Tope por hora mientras se edita (null = el guardado en la campaña).
   const [topeEdit, setTopeEdit] = React.useState<number | null>(null);
+  const [guardandoTope, setGuardandoTope] = React.useState(false);
+  const [topeGuardado, setTopeGuardado] = React.useState(false);
   const [ahora, setAhora] = React.useState<Date>(() => new Date());
 
   const enVueloRef = React.useRef(false);
@@ -214,20 +220,26 @@ export function TabCampana({
     return plantillas.find((p) => p.id === campana.plantilla_id)?.nombre ?? null;
   }, [campana, plantillas]);
 
-  // Ajusta el tope de envíos por hora de la campaña (1-500); el trabajador lo aplica en el siguiente envío.
-  const guardarTope = async (valor: number) => {
-    if (!campana || !puedeEscribir || valor === campana.tope_hora) {
+  // Ajusta el tope de envíos por hora de la campaña (1-500, límite seguro IONOS); el trabajador lo aplica al instante.
+  const guardarTope = async (valorBruto: number) => {
+    const valor = Math.max(1, Math.min(500, Math.round(valorBruto)));
+    if (!campana || !puedeEscribir || !Number.isFinite(valor) || valor === campana.tope_hora) {
       setTopeEdit(null);
       return;
     }
+    setGuardandoTope(true);
+    setTopeGuardado(false);
     setError(null);
     try {
       const { error: errTope } = await sb.from("campanas").update({ tope_hora: valor }).eq("id", campana.id);
       if (errTope) throw new Error(errMsg(errTope));
       await recargar(true);
+      setTopeGuardado(true);
+      window.setTimeout(() => setTopeGuardado(false), 2500);
     } catch (e: unknown) {
       setError(errMsg(e));
     } finally {
+      setGuardandoTope(false);
       setTopeEdit(null);
     }
   };
@@ -254,8 +266,51 @@ export function TabCampana({
     try {
       const nombreCerrada = campana.nombre;
       await cerrarCampana(sb, empresa.id, campana);
+      setEnvios([]);
+      setResumen(null);
       onCampanaCerrada(nombreCerrada);
       await recargar(true);
+    } catch (e: unknown) {
+      setError(errMsg(e));
+    } finally {
+      setOcupadoAccion(null);
+    }
+  };
+
+  const terminadasAbiertas = React.useMemo(
+    () => (campanas ?? []).filter((c) => c.estado === "terminada" || c.estado === "detenida"),
+    [campanas],
+  );
+
+  const lanzarCerrarTodasTerminadas = async () => {
+    if (!puedeEscribir || terminadasAbiertas.length === 0) return;
+    setOcupadoAccion("cerrar_todas");
+    setError(null);
+    try {
+      for (const c of terminadasAbiertas) {
+        await cerrarCampana(sb, empresa.id, c);
+      }
+      setEnvios([]);
+      setResumen(null);
+      onCampanaCerrada(`${terminadasAbiertas.length} campañas terminadas`);
+      await recargar(true);
+    } catch (e: unknown) {
+      setError(errMsg(e));
+    } finally {
+      setOcupadoAccion(null);
+    }
+  };
+
+  const lanzarRestaurar = async () => {
+    if (!campana || !puedeEscribir) return;
+    setOcupadoAccion("restaurar");
+    setError(null);
+    try {
+      const { id, nombre } = campana;
+      await restaurarCampana(sb, empresa.id, id);
+      setEnvios([]);
+      setResumen(null);
+      onCampanaRestaurada(id, nombre);
     } catch (e: unknown) {
       setError(errMsg(e));
     } finally {
@@ -318,15 +373,29 @@ export function TabCampana({
             >
               {campanas.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.nombre} · {ETIQUETA_CAMPANA[c.estado].texto} ({c.modo === "real" ? "Real" : "Simulación"})
+                  {esCerradas
+                    ? `${c.nombre} · ${ETIQUETA_CAMPANA[c.estado].texto}`
+                    : `${c.nombre} · ${ETIQUETA_CAMPANA[c.estado].texto} (${c.modo === "real" ? "Real" : "Simulación"})`}
                 </option>
               ))}
             </Select>
           </Field>
           {!esCerradas && (
-            <span className="text-xs text-muted-foreground">
-              Actualización automática cada 5 s mientras esta pestaña está visible.
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              {terminadasAbiertas.length > 1 && puedeEscribir && (
+                <Button
+                  icon={<Archive className="h-4 w-4" />}
+                  loading={ocupadoAccion === "cerrar_todas"}
+                  disabled={ocupadoAccion !== null}
+                  onClick={() => void lanzarCerrarTodasTerminadas()}
+                >
+                  Cerrar todas las terminadas ({terminadasAbiertas.length})
+                </Button>
+              )}
+              <span className="text-xs text-muted-foreground">
+                Actualización automática cada 5 s mientras esta pestaña está visible.
+              </span>
+            </div>
           )}
         </div>
       )}
@@ -406,9 +475,11 @@ export function TabCampana({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-lg font-semibold">{campana.nombre}</h2>
-                  <Badge tone={campana.modo === "real" ? "warn" : "info"}>
-                    {campana.modo === "real" ? "Real" : "Simulación"}
-                  </Badge>
+                  {!esCerradas && (
+                    <Badge tone={campana.modo === "real" ? "warn" : "info"}>
+                      {campana.modo === "real" ? "Real" : "Simulación"}
+                    </Badge>
+                  )}
                   <Badge tone={ETIQUETA_CAMPANA[campana.estado].tono}>
                     {campana.estado === "en_marcha" ? "● " : ""}
                     {ETIQUETA_CAMPANA[campana.estado].texto}
@@ -426,7 +497,19 @@ export function TabCampana({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {!esCerradas && (
+                {esCerradas ? (
+                  <SoloEscritura>
+                    <Button
+                      variant="primary"
+                      icon={<RotateCcw className="h-4 w-4" />}
+                      loading={ocupadoAccion === "restaurar"}
+                      disabled={ocupadoAccion !== null}
+                      onClick={() => void lanzarRestaurar()}
+                    >
+                      Restaurar a activa
+                    </Button>
+                  </SoloEscritura>
+                ) : (
                   <SoloEscritura>
                     {campana.estado === "borrador" && (
                       <Button
@@ -752,28 +835,69 @@ export function TabCampana({
                   <Clock className="h-4 w-4 text-orange-300" aria-hidden />
                   <h3 className="font-semibold">Ritmo y modo</h3>
                 </div>
-                <Badge tone={campana.modo === "real" ? "warn" : "info"}>
-                  {campana.modo === "real" ? "Real" : "Simulación"}
-                </Badge>
+                {!esCerradas && (
+                  <Badge tone={campana.modo === "real" ? "warn" : "info"}>
+                    {campana.modo === "real" ? "Real" : "Simulación"}
+                  </Badge>
+                )}
               </div>
-              <ul className="space-y-1.5 text-sm text-muted-foreground">
+              <ul className="space-y-2 text-sm text-muted-foreground">
                 <li>Pausa aleatoria de <span className="text-foreground">12-18 s</span></li>
                 <li>
-                  Máximo <span className="num text-foreground">{topeEdit ?? campana.tope_hora} por hora</span>
-                  {campana.estado !== "terminada" && campana.estado !== "detenida" && puedeEscribir && (
-                    <input
-                      type="range"
-                      min={1}
-                      max={500}
-                      step={1}
-                      value={topeEdit ?? campana.tope_hora}
-                      onChange={(e) => setTopeEdit(Number(e.target.value))}
-                      onPointerUp={(e) => void guardarTope(Number(e.currentTarget.value))}
-                      onKeyUp={(e) => void guardarTope(Number(e.currentTarget.value))}
-                      onBlur={(e) => void guardarTope(Number(e.currentTarget.value))}
-                      aria-label="Ajustar el tope de correos por hora"
-                      className="mt-1 h-8 w-full cursor-pointer accent-orange-500"
-                    />
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      Máximo <span className="num text-foreground">{topeEdit ?? campana.tope_hora} por hora</span>
+                    </span>
+                    {topeGuardado && <span className="text-xs text-emerald-300">Guardado</span>}
+                  </div>
+                  {!esCerradas && campana.estado !== "terminada" && campana.estado !== "detenida" && puedeEscribir && (
+                    <div className="mt-1.5 space-y-1.5">
+                      <input
+                        type="range"
+                        min={1}
+                        max={500}
+                        step={1}
+                        value={topeEdit ?? campana.tope_hora}
+                        disabled={guardandoTope}
+                        onChange={(e) => setTopeEdit(Number(e.target.value))}
+                        onPointerUp={(e) => void guardarTope(Number(e.currentTarget.value))}
+                        onKeyUp={(e) => void guardarTope(Number(e.currentTarget.value))}
+                        aria-label="Ajustar el tope de correos por hora"
+                        className="h-8 w-full cursor-pointer accent-orange-500"
+                      />
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="number"
+                          min={1}
+                          max={500}
+                          value={topeEdit ?? campana.tope_hora}
+                          disabled={guardandoTope}
+                          onChange={(e) => {
+                            const n = Number(e.target.value);
+                            if (Number.isFinite(n)) setTopeEdit(Math.max(1, Math.min(500, Math.round(n))));
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void guardarTope(topeEdit ?? campana.tope_hora);
+                            }
+                          }}
+                          aria-label="Correos por hora"
+                          className="!w-24 !py-1.5 !text-xs num"
+                        />
+                        <Button
+                          className="!px-3 !py-1.5 !text-xs"
+                          loading={guardandoTope}
+                          disabled={topeEdit === null || topeEdit === campana.tope_hora}
+                          onClick={() => void guardarTope(topeEdit ?? campana.tope_hora)}
+                        >
+                          Aplicar ritmo
+                        </Button>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Límite seguro IONOS (<code>smtp.1und1.de</code>): máx. 500/h (recomendado ≤ 400/h para evitar bloqueos).
+                      </p>
+                    </div>
                   )}
                 </li>
                 <li>

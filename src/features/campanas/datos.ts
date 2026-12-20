@@ -498,6 +498,17 @@ export function guardarCerradaLocal(empresaId: string, campanaId: string): void 
   }
 }
 
+export function quitarCerradaLocal(empresaId: string, campanaId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const actuales = leerCerradasLocales(empresaId);
+    if (!actuales.delete(campanaId)) return;
+    window.localStorage.setItem(CLAVE_CERRADAS_LOCAL(empresaId), JSON.stringify([...actuales]));
+  } catch {
+    // Sin almacenamiento local disponible: ignorar silenciosamente.
+  }
+}
+
 export function esCampanaCerrada(c: Pick<Campana, "id" | "cerrada_at">, locales?: ReadonlySet<string>): boolean {
   return Boolean(c.cerrada_at) || Boolean(locales?.has(c.id));
 }
@@ -563,6 +574,27 @@ export async function cerrarCampana(
     throw new Error(errMsg(error));
   }
   return { enBd: true, cerradaAt };
+}
+
+/** Restaura una campaña cerrada para devolverla a «Campaña activa». */
+export async function restaurarCampana(
+  sb: ClienteSb,
+  empresaId: string,
+  campanaId: string,
+): Promise<{ enBd: boolean }> {
+  quitarCerradaLocal(empresaId, campanaId);
+  const { error } = await sb
+    .from("campanas")
+    .update({ cerrada_at: null })
+    .eq("id", campanaId)
+    .eq("empresa_id", empresaId);
+  if (error) {
+    if (esFaltaColumnaCerrada(error)) {
+      return { enBd: false };
+    }
+    throw new Error(errMsg(error));
+  }
+  return { enBd: true };
 }
 
 /** Marca un conjunto concreto de contactos como «limpieza = pendiente» si todavía están en «no». */
