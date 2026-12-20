@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Ban, ChevronLeft, ChevronRight, Eye, Search, Sparkles, Trash2, Upload, Users } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, CopyMinus, Eye, Search, Sparkles, Trash2, Upload, Users } from "lucide-react";
 import {
   Badge,
   Button,
@@ -18,6 +18,7 @@ import {
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { SoloEscritura, usePuedeEscribir } from "@/components/solo-escritura";
 import { errMsg } from "@/features/panel/comun";
+import { detectarDuplicadosContactos } from "@/lib/campanas/duplicados";
 import { normalizarEmail, renderizar } from "@/lib/campanas/plantilla";
 import type { ContactoCampana, PlantillaCampana } from "@/lib/campanas/tipos";
 import { useDebounce } from "@/lib/use-vista";
@@ -25,6 +26,7 @@ import {
   TAMANO_PAGINA_CONTACTOS,
   cargarBajas,
   cargarContactos,
+  dividirEnLotes,
   registrarBajaManual,
 } from "./datos";
 
@@ -56,6 +58,9 @@ export function TabContactos({ plantillas, claveRefresco, onAbrirImportar, onRef
   const [plantillaPreviewId, setPlantillaPreviewId] = React.useState<string>("");
 
   const [limpiandoIa, setLimpiandoIa] = React.useState(false);
+  const [abrirLimpiarDup, setAbrirLimpiarDup] = React.useState(false);
+  const [incluirMismaEmpresa, setIncluirMismaEmpresa] = React.useState(false);
+  const [borrandoDup, setBorrandoDup] = React.useState(false);
   const [contactoBorrar, setContactoBorrar] = React.useState<ContactoCampana | null>(null);
   const [borrando, setBorrando] = React.useState(false);
 
@@ -145,6 +150,43 @@ export function TabContactos({ plantillas, claveRefresco, onAbrirImportar, onRef
       return { ok: false as const, error: errMsg(e) };
     }
   }, [contactoPreview, plantillaPreview]);
+
+  const duplicadosBase = React.useMemo(
+    () => detectarDuplicadosContactos(contactos ?? [], { incluirMismaEmpresa: false }),
+    [contactos],
+  );
+
+  const duplicadosModal = React.useMemo(
+    () => detectarDuplicadosContactos(contactos ?? [], { incluirMismaEmpresa }),
+    [contactos, incluirMismaEmpresa],
+  );
+
+  const confirmarBorradoDuplicados = async () => {
+    if (!puedeEscribir || duplicadosModal.idsEliminar.length === 0) return;
+    setBorrandoDup(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const ids = duplicadosModal.idsEliminar;
+      for (const lote of dividirEnLotes(ids, 200)) {
+        const { error: errDel } = await sb
+          .from("campana_contactos")
+          .delete()
+          .eq("empresa_id", empresa.id)
+          .in("id", lote);
+        if (errDel) throw new Error(errMsg(errDel));
+      }
+      setAviso(
+        `Eliminados ${ids.length} ${ids.length === 1 ? "contacto duplicado" : "contactos duplicados"}.`,
+      );
+      setAbrirLimpiarDup(false);
+      await Promise.all([recargar(), onRefrescarContadores()]);
+    } catch (e: unknown) {
+      setError(errMsg(e));
+    } finally {
+      setBorrandoDup(false);
+    }
+  };
 
   const pedirLimpiezaIa = async () => {
     if (!puedeEscribir || cuentas.sinLimpiar === 0) return;
@@ -245,6 +287,16 @@ export function TabContactos({ plantillas, claveRefresco, onAbrirImportar, onRef
                   onClick={() => void pedirLimpiezaIa()}
                 >
                   Limpiar con IA{cuentas.sinLimpiar > 0 ? ` (${cuentas.sinLimpiar})` : ""}
+                </Button>
+                <Button
+                  icon={<CopyMinus className="h-4 w-4" />}
+                  disabled={cuentas.total < 2}
+                  onClick={() => {
+                    setIncluirMismaEmpresa(false);
+                    setAbrirLimpiarDup(true);
+                  }}
+                >
+                  Limpiar contactos{duplicadosBase.idsEliminar.length > 0 ? ` (${duplicadosBase.idsEliminar.length})` : ""}
                 </Button>
                 <Button variant="primary" icon={<Upload className="h-4 w-4" />} onClick={onAbrirImportar}>
                   Importar Excel o CSV
@@ -446,6 +498,85 @@ export function TabContactos({ plantillas, claveRefresco, onAbrirImportar, onRef
           )}
         </Card>
       </div>
+
+      <Modal
+        open={abrirLimpiarDup}
+        onClose={() => { if (!borrandoDup) setAbrirLimpiarDup(false); }}
+        title="Limpiar contactos duplicados"
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" disabled={borrandoDup} onClick={() => setAbrirLimpiarDup(false)}>
+              Cerrar
+            </Button>
+            {duplicadosModal.idsEliminar.length > 0 && (
+              <Button
+                variant="danger"
+                icon={<Trash2 className="h-4 w-4" />}
+                loading={borrandoDup}
+                onClick={() => void confirmarBorradoDuplicados()}
+              >
+                Borrar {duplicadosModal.idsEliminar.length} duplicados
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Detectamos contactos repetidos por <strong>mismo correo</strong>, <strong>mismo teléfono</strong> o <strong>mismo nombre y empresa</strong>. En cada grupo se conserva automáticamente el registro más completo (y el ya limpiado con IA).
+          </p>
+
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-sm">
+            <input
+              type="checkbox"
+              checked={incluirMismaEmpresa}
+              onChange={(e) => setIncluirMismaEmpresa(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-orange-500"
+            />
+            <span>
+              <span className="font-medium">Incluir también varios correos de la misma empresa</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                Actívalo si solo quieres quedarte con un único contacto por cada empresa.
+              </span>
+            </span>
+          </label>
+
+          {duplicadosModal.grupos.length === 0 ? (
+            <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+              No se han encontrado contactos duplicados con estos criterios.
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <Badge tone="warn">{duplicadosModal.idsEliminar.length} duplicados a borrar</Badge>
+                <Badge tone="neutral">{duplicadosModal.grupos.length} grupos encontrados</Badge>
+                <Badge tone="ok">{Math.max(0, cuentas.total - duplicadosModal.idsEliminar.length)} quedarán en la lista</Badge>
+              </div>
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {duplicadosModal.grupos.slice(0, 30).map((g) => (
+                  <div key={g.clave} className="rounded-2xl border border-white/10 bg-black/25 p-3 text-xs">
+                    <div className="mb-1.5 font-semibold text-orange-200">{g.etiqueta}</div>
+                    <div className="text-emerald-200">
+                      Se conserva: <strong>{g.conservar.nombre || g.conservar.empresa_nombre || g.conservar.email}</strong> ({g.conservar.email})
+                    </div>
+                    {g.eliminar.map((e) => (
+                      <div key={e.id} className="mt-0.5 text-red-200/90">
+                        Se borra: {e.nombre || e.empresa_nombre || e.email} ({e.email})
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                {duplicadosModal.grupos.length > 30 && (
+                  <p className="px-1 text-xs text-muted-foreground">
+                    Mostrando los primeros 30 grupos de {duplicadosModal.grupos.length}.
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
 
       <Modal
         open={contactoBorrar !== null}

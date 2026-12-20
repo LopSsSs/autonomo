@@ -113,18 +113,27 @@ export function TabCampana({
   const [ahora, setAhora] = React.useState<Date>(() => new Date());
 
   const enVueloRef = React.useRef(false);
+  const pendienteRef = React.useRef(false);
+  const epocaRef = React.useRef(0);
   const campanaIdRef = React.useRef(campanaId);
   campanaIdRef.current = campanaId;
 
-  const recargar = React.useCallback(async (conContadores = false) => {
-    if (enVueloRef.current) return;
+  const recargar = React.useCallback(async (conContadores = false, forzar = false) => {
+    if (enVueloRef.current) {
+      if (forzar) pendienteRef.current = true;
+      return;
+    }
     enVueloRef.current = true;
+    const epoca = ++epocaRef.current;
     try {
       const [todas, hoy, trab] = await Promise.all([
         cargarCampanas(sb, empresa.id),
         cargarEnviadosHoy(sb, empresa.id),
         cargarTrabajador(sb, empresa.id),
       ]);
+      // Si mientras cargábamos se cerró o restauró una campaña, descartamos este resultado viejo.
+      if (epoca !== epocaRef.current) return;
+
       const locales = leerCerradasLocales(empresa.id);
       const lista = todas.filter((c) => (esCerradas ? esCampanaCerrada(c, locales) : !esCampanaCerrada(c, locales)));
       setCampanas(lista);
@@ -141,6 +150,7 @@ export function TabCampana({
 
       if (activa) {
         const det = await cargarDetalleCampana(sb, activa.id);
+        if (epoca !== epocaRef.current) return;
         setEnvios(det.envios);
         setResumen(det.resumen);
       } else {
@@ -153,15 +163,19 @@ export function TabCampana({
       }
       setError(null);
     } catch (e: unknown) {
-      setError(errMsg(e));
+      if (epoca === epocaRef.current) setError(errMsg(e));
     } finally {
       enVueloRef.current = false;
+      if (pendienteRef.current) {
+        pendienteRef.current = false;
+        void recargar(true, false);
+      }
     }
   }, [sb, empresa.id, esCerradas, onSeleccionarCampana, onRefrescarContadores]);
 
   // Carga inicial y al cambiar la campaña seleccionada o la clave de refresco.
   React.useEffect(() => {
-    void recargar(false);
+    void recargar(false, true);
   }, [recargar, campanaId, claveRefresco]);
 
   // Refresco automático cada 5 s SOLO mientras la pestaña del navegador está visible.
@@ -264,12 +278,15 @@ export function TabCampana({
     setOcupadoAccion("cerrar");
     setError(null);
     try {
+      const idCerrada = campana.id;
       const nombreCerrada = campana.nombre;
+      epocaRef.current++;
       await cerrarCampana(sb, empresa.id, campana);
+      setCampanas((prev) => (prev ?? []).filter((c) => c.id !== idCerrada));
       setEnvios([]);
       setResumen(null);
       onCampanaCerrada(nombreCerrada);
-      await recargar(true);
+      await recargar(true, true);
     } catch (e: unknown) {
       setError(errMsg(e));
     } finally {
@@ -287,13 +304,16 @@ export function TabCampana({
     setOcupadoAccion("cerrar_todas");
     setError(null);
     try {
+      const idsCerrar = new Set(terminadasAbiertas.map((c) => c.id));
+      epocaRef.current++;
       for (const c of terminadasAbiertas) {
         await cerrarCampana(sb, empresa.id, c);
       }
+      setCampanas((prev) => (prev ?? []).filter((c) => !idsCerrar.has(c.id)));
       setEnvios([]);
       setResumen(null);
       onCampanaCerrada(`${terminadasAbiertas.length} campañas terminadas`);
-      await recargar(true);
+      await recargar(true, true);
     } catch (e: unknown) {
       setError(errMsg(e));
     } finally {
@@ -307,7 +327,9 @@ export function TabCampana({
     setError(null);
     try {
       const { id, nombre } = campana;
+      epocaRef.current++;
       await restaurarCampana(sb, empresa.id, id);
+      setCampanas((prev) => (prev ?? []).filter((c) => c.id !== id));
       setEnvios([]);
       setResumen(null);
       onCampanaRestaurada(id, nombre);
@@ -564,9 +586,9 @@ export function TabCampana({
                         Detener
                       </Button>
                     )}
-                    {(campana.estado === "terminada" || campana.estado === "detenida") && (
+                    {(campana.estado === "terminada" || campana.estado === "detenida" || campana.estado === "borrador" || campana.estado === "pausada") && (
                       <Button
-                        variant="primary"
+                        variant={campana.estado === "terminada" || campana.estado === "detenida" ? "primary" : "glass"}
                         icon={<Archive className="h-4 w-4" />}
                         loading={ocupadoAccion === "cerrar"}
                         disabled={ocupadoAccion !== null}
