@@ -1,18 +1,23 @@
 "use client";
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Building2,
   Calculator,
   CheckCircle2,
   Download,
+  ExternalLink,
   FileCheck2,
+  FileText,
+  Mail,
   RotateCcw,
   Settings2,
   ShieldCheck,
   Sparkles,
+  Upload,
+  Wand2,
 } from "lucide-react";
-import { Badge, Button, Card, Field, Input, PageHeader, Select, Tabs, Textarea } from "@/components/glass";
+import { Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Tabs, Textarea } from "@/components/glass";
 import { SoloEscritura } from "@/components/solo-escritura";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { useToast } from "@/components/providers/toast-provider";
@@ -20,6 +25,7 @@ import { descargarBlob } from "@/lib/export/descarga";
 import { eur, nombreArchivoSeguro, sumarDias } from "@/lib/utils";
 import { guardarBorrador, mensajeError, type CabeceraForm } from "@/features/facturacion/datos";
 import type { Tercero } from "@/features/facturacion/tipos";
+import { listarAdjuntosCliente, type ArchivoAdjunto } from "@/lib/adjuntos/storage";
 import {
   TARIFAS_FABRICA,
   TIPOS_CONSTRUCCION,
@@ -38,11 +44,35 @@ import type {
   TarifasConfig,
   TipoControlObra,
 } from "@/lib/presupuestos/tipos";
+import type { DatosExtraidosCotizador } from "@/app/api/presupuestos/extraer/route";
 import { ModalTarifas } from "./modal-tarifas";
+
+type CorreoResumen = {
+  id: string;
+  de_nombre: string | null;
+  de_email: string;
+  asunto: string | null;
+  texto: string | null;
+  fecha: string | null;
+  created_at: string;
+};
 
 function leerNum(v: string): number {
   const n = Number(v.replace(",", "."));
   return Number.isFinite(n) ? n : 0;
+}
+
+function archivoABase64(file: File): Promise<string> {
+  return new Promise((ok, ko) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const s = String(fr.result ?? "");
+      const idx = s.indexOf(",");
+      ok(idx >= 0 ? s.slice(idx + 1) : s);
+    };
+    fr.onerror = () => ko(fr.error);
+    fr.readAsDataURL(file);
+  });
 }
 
 export function CotizadorView() {
@@ -50,61 +80,301 @@ export function CotizadorView() {
   const sb = useSupabase();
   const toast = useToast();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const pdfInputRef = React.useRef<HTMLInputElement | null>(null);
+  const autoCargadoRef = React.useRef<string | null>(null);
 
   const [tarifas, setTarifas] = React.useState<TarifasConfig>(TARIFAS_FABRICA);
   const [entrada, setEntrada] = React.useState<EntradaPresupuesto>(() => entradaInicial(TARIFAS_FABRICA));
   const [clientes, setClientes] = React.useState<Tercero[]>([]);
+  const [correos, setCorreos] = React.useState<CorreoResumen[]>([]);
+  const [correoSelId, setCorreoSelId] = React.useState("");
+  const [pdfsActivos, setPdfsActivos] = React.useState<ArchivoAdjunto[]>([]);
+  const [analizando, setAnalizando] = React.useState(false);
+  const [estadoAuto, setEstadoAuto] = React.useState<string | null>(null);
+
   const [modalTarifas, setModalTarifas] = React.useState(false);
   const [generandoPdf, setGenerandoPdf] = React.useState(false);
   const [guardandoDoc, setGuardandoDoc] = React.useState(false);
 
-  // Cargar tarifas guardadas en localStorage y listado de clientes de Supabase
+  // Cargar tarifas guardadas en localStorage
   React.useEffect(() => {
     const t = cargarTarifas(empresa.id);
     setTarifas(t);
     setEntrada(entradaInicial(t));
   }, [empresa.id]);
 
+  // Cargar clientes y últimos correos recibidos de Campañas
   React.useEffect(() => {
     let vivo = true;
     (async () => {
-      const { data } = await sb
-        .from("terceros")
-        .select("*")
-        .in("tipo", ["cliente", "ambos"])
-        .eq("activo", true)
-        .order("nombre", { ascending: true })
-        .limit(500);
-      if (vivo && data) setClientes(data as Tercero[]);
+      const [cRes, rRes] = await Promise.all([
+        sb
+          .from("terceros")
+          .select("*")
+          .in("tipo", ["cliente", "ambos"])
+          .eq("activo", true)
+          .order("nombre", { ascending: true })
+          .limit(500),
+        sb
+          .from("campana_respuestas")
+          .select("id,de_nombre,de_email,asunto,texto,fecha,created_at")
+          .eq("empresa_id", empresa.id)
+          .neq("clasificacion", "baja")
+          .neq("clasificacion", "automatico")
+          .order("created_at", { ascending: false })
+          .limit(150),
+      ]);
+      if (!vivo) return;
+      if (cRes.data) setClientes(cRes.data as Tercero[]);
+      if (rRes.data) setCorreos(rRes.data as CorreoResumen[]);
     })();
     return () => {
       vivo = false;
     };
-  }, [sb]);
+  }, [sb, empresa.id]);
 
   const res = React.useMemo(() => calcularPresupuesto(entrada), [entrada]);
 
-  function seleccionarCliente(terceroId: string) {
-    if (!terceroId) {
-      setEntrada((p) => ({ ...p, promotor: { ...p.promotor, terceroId: null } }));
+  const aplicarExtraccion = React.useCallback((datos: DatosExtraidosCotizador) => {
+    setEntrada((prev) => {
+      const pr = datos.promotor ?? {};
+      const ob = datos.obra ?? {};
+      const sugeridas = new Set(datos.misionesSugeridas ?? []);
+      const tipoValido = TIPOS_CONSTRUCCION.find((t) => t === ob.tipoConstruccion);
+
+      return {
+        ...prev,
+        promotor: {
+          ...prev.promotor,
+          nombre: pr.nombre || prev.promotor.nombre,
+          nif: pr.nif || prev.promotor.nif,
+          direccion: pr.direccion || prev.promotor.direccion,
+          localidad: pr.localidad || prev.promotor.localidad,
+          personaContacto: pr.personaContacto || prev.promotor.personaContacto,
+          telefono: pr.telefono || prev.promotor.telefono,
+          email: pr.email || prev.promotor.email,
+        },
+        obra: {
+          ...prev.obra,
+          tipoConstruccion: tipoValido ?? prev.obra.tipoConstruccion,
+          construccion: ob.construccion || prev.obra.construccion,
+          tipoControl: ob.tipoControl ?? prev.obra.tipoControl,
+          direccion: ob.direccion || prev.obra.direccion,
+          localidad: ob.localidad || prev.obra.localidad,
+          coordenadasGps: ob.coordenadasGps || prev.obra.coordenadasGps,
+          numViviendas: typeof ob.numViviendas === "number" && ob.numViviendas > 0 ? ob.numViviendas : prev.obra.numViviendas,
+          numPlantasSobreRasante:
+            typeof ob.numPlantasSobreRasante === "number" && ob.numPlantasSobreRasante > 0
+              ? ob.numPlantasSobreRasante
+              : prev.obra.numPlantasSobreRasante,
+          superficieSobreRasante:
+            typeof ob.superficieSobreRasante === "number" && ob.superficieSobreRasante > 0
+              ? ob.superficieSobreRasante
+              : prev.obra.superficieSobreRasante,
+          numSotanos: typeof ob.numSotanos === "number" && ob.numSotanos >= 0 ? ob.numSotanos : prev.obra.numSotanos,
+          superficieBajoRasante:
+            typeof ob.superficieBajoRasante === "number" && ob.superficieBajoRasante >= 0
+              ? ob.superficieBajoRasante
+              : prev.obra.superficieBajoRasante,
+          sumaAsegurada: typeof ob.sumaAsegurada === "number" && ob.sumaAsegurada > 0 ? ob.sumaAsegurada : prev.obra.sumaAsegurada,
+          estudioGeotecnico: typeof ob.estudioGeotecnico === "boolean" ? ob.estudioGeotecnico : prev.obra.estudioGeotecnico,
+          pendienteSuperior15: typeof ob.pendienteSuperior15 === "boolean" ? ob.pendienteSuperior15 : prev.obra.pendienteSuperior15,
+          materialesInnovadores: typeof ob.materialesInnovadores === "boolean" ? ob.materialesInnovadores : prev.obra.materialesInnovadores,
+        },
+        misionesOct: prev.misionesOct.map((m) => (sugeridas.has(m.id) ? { ...m, activa: true } : m)),
+      };
+    });
+  }, []);
+
+  const ejecutarExtraccion = React.useCallback(
+    async (payload: {
+      textoCorreo?: string;
+      deNombre?: string;
+      deEmail?: string;
+      asunto?: string;
+      rutasStorage?: string[];
+      pdfsBase64?: { nombre: string; base64: string }[];
+    }) => {
+      setAnalizando(true);
+      try {
+        const r = await fetch("/api/presupuestos/extraer", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const json = (await r.json()) as {
+          motor?: string;
+          pdfsAnalizados?: number;
+          datos?: DatosExtraidosCotizador;
+          error?: string;
+        };
+        if (!r.ok || !json.datos) throw new Error(json.error || "No se pudo extraer la información");
+        aplicarExtraccion(json.datos);
+        const msg =
+          json.datos.resumen ||
+          `Autorrelleno completado (${json.pdfsAnalizados ?? 0} PDFs analizados · ${json.motor === "gemini" ? "IA" : "local"}).`;
+        setEstadoAuto(msg);
+        toast.ok("Datos autorrellenados automáticamente");
+      } catch (e) {
+        toast.error(`Error en autorrelleno: ${mensajeError(e)}`);
+      } finally {
+        setAnalizando(false);
+      }
+    },
+    [aplicarExtraccion, toast],
+  );
+
+  const seleccionarCorreo = React.useCallback(
+    async (respuestaId: string, listaCorreos?: CorreoResumen[], listaClientes?: Tercero[]) => {
+      setCorreoSelId(respuestaId);
+      if (!respuestaId) {
+        setPdfsActivos([]);
+        setEstadoAuto(null);
+        return;
+      }
+      const c = (listaCorreos ?? correos).find((x) => x.id === respuestaId);
+      if (!c) return;
+
+      // Buscar si ya existe como cliente en terceros
+      const clienteMatch = (listaClientes ?? clientes).find(
+        (cli) => cli.email && cli.email.trim().toLowerCase() === c.de_email.trim().toLowerCase(),
+      );
+
+      setEntrada((p) => ({
+        ...p,
+        promotor: {
+          ...p.promotor,
+          terceroId: clienteMatch?.id ?? p.promotor.terceroId,
+          nombre: clienteMatch?.nombre || c.de_nombre || p.promotor.nombre,
+          nif: clienteMatch?.nif || p.promotor.nif,
+          direccion: clienteMatch?.direccion || p.promotor.direccion,
+          localidad: clienteMatch ? [clienteMatch.cp, clienteMatch.ciudad, clienteMatch.provincia].filter(Boolean).join(" ") : p.promotor.localidad,
+          personaContacto: c.de_nombre || p.promotor.personaContacto,
+          telefono: clienteMatch?.telefono || p.promotor.telefono,
+          email: c.de_email,
+        },
+      }));
+
+      setAnalizando(true);
+      setEstadoAuto("Descargando PDFs del correo y analizando datos…");
+      try {
+        const resAdj = await fetch(
+          `/api/campanas/adjuntos?respuestaId=${encodeURIComponent(c.id)}&sincronizar=1`,
+          { cache: "no-store" },
+        );
+        const dataAdj = (await resAdj.json()) as { archivos?: ArchivoAdjunto[] };
+        const adjCorreo = dataAdj.archivos ?? [];
+        const adjCliente = clienteMatch ? await listarAdjuntosCliente(sb, empresa.id, clienteMatch.id) : [];
+
+        const mapa = new Map<string, ArchivoAdjunto>();
+        for (const a of [...adjCorreo, ...adjCliente]) mapa.set(a.nombre, a);
+        const todos = [...mapa.values()];
+        setPdfsActivos(todos);
+
+        await ejecutarExtraccion({
+          textoCorreo: c.texto ?? "",
+          deNombre: c.de_nombre ?? "",
+          deEmail: c.de_email,
+          asunto: c.asunto ?? "",
+          rutasStorage: todos.map((a) => a.ruta),
+        });
+      } catch (e) {
+        setAnalizando(false);
+        toast.error(mensajeError(e));
+      }
+    },
+    [correos, clientes, sb, empresa.id, ejecutarExtraccion, toast],
+  );
+
+  const seleccionarCliente = React.useCallback(
+    async (terceroId: string, listaClientes?: Tercero[], listaCorreos?: CorreoResumen[]) => {
+      if (!terceroId) {
+        setEntrada((p) => ({ ...p, promotor: { ...p.promotor, terceroId: null } }));
+        return;
+      }
+      const c = (listaClientes ?? clientes).find((x) => x.id === terceroId);
+      if (!c) return;
+      const loc = [c.cp, c.ciudad, c.provincia].filter(Boolean).join(" ");
+      setEntrada((p) => ({
+        ...p,
+        promotor: {
+          ...p.promotor,
+          terceroId: c.id,
+          nombre: c.nombre,
+          nif: c.nif ?? "",
+          direccion: c.direccion ?? "",
+          localidad: loc,
+          telefono: c.telefono ?? "",
+          email: c.email ?? "",
+        },
+      }));
+
+      // Buscar PDFs guardados del cliente y el último correo suyo para autorrellenar la obra
+      setAnalizando(true);
+      setEstadoAuto("Leyendo PDFs del cliente para autorrellenar la obra…");
+      try {
+        const adj = await listarAdjuntosCliente(sb, empresa.id, c.id);
+        setPdfsActivos(adj);
+        const correoCliente = c.email
+          ? (listaCorreos ?? correos).find((r) => r.de_email.trim().toLowerCase() === c.email?.trim().toLowerCase())
+          : undefined;
+
+        if (adj.length > 0 || correoCliente) {
+          await ejecutarExtraccion({
+            textoCorreo: correoCliente?.texto ?? "",
+            deNombre: c.nombre,
+            deEmail: c.email ?? "",
+            asunto: correoCliente?.asunto ?? "",
+            rutasStorage: adj.map((a) => a.ruta),
+          });
+        } else {
+          setEstadoAuto("Datos fiscales del cliente cargados (sin PDFs guardados todavía).");
+          setAnalizando(false);
+        }
+      } catch {
+        setAnalizando(false);
+      }
+    },
+    [clientes, correos, sb, empresa.id, ejecutarExtraccion],
+  );
+
+  // Auto-disparo si llegamos desde ?respuestaId=... o ?clienteId=...
+  React.useEffect(() => {
+    const respParam = searchParams.get("respuestaId");
+    const cliParam = searchParams.get("clienteId");
+    const clave = `${respParam ?? ""}|${cliParam ?? ""}`;
+    if (!respParam && !cliParam) return;
+    if (autoCargadoRef.current === clave) return;
+
+    if (respParam && correos.length > 0) {
+      autoCargadoRef.current = clave;
+      void seleccionarCorreo(respParam, correos, clientes);
+    } else if (!respParam && cliParam && clientes.length > 0) {
+      autoCargadoRef.current = clave;
+      void seleccionarCliente(cliParam, clientes, correos);
+    }
+  }, [searchParams, correos, clientes, seleccionarCorreo, seleccionarCliente]);
+
+  async function subirPdfParaAutorrelleno(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("El PDF supera 10 MB");
       return;
     }
-    const c = clientes.find((x) => x.id === terceroId);
-    if (!c) return;
-    const loc = [c.cp, c.ciudad, c.provincia].filter(Boolean).join(" ");
-    setEntrada((p) => ({
-      ...p,
-      promotor: {
-        ...p.promotor,
-        terceroId: c.id,
-        nombre: c.nombre,
-        nif: c.nif ?? "",
-        direccion: c.direccion ?? "",
-        localidad: loc,
-        telefono: c.telefono ?? "",
-        email: c.email ?? "",
-      },
-    }));
+    setEstadoAuto(`Analizando ${file.name}…`);
+    try {
+      const base64 = await archivoABase64(file);
+      await ejecutarExtraccion({
+        deNombre: entrada.promotor.nombre,
+        deEmail: entrada.promotor.email,
+        pdfsBase64: [{ nombre: file.name, base64 }],
+      });
+    } catch (err) {
+      toast.error(mensajeError(err));
+    }
   }
 
   function actualizarTarifas(nueva: TarifasConfig) {
@@ -211,7 +481,7 @@ export function CotizadorView() {
     <div className="space-y-5">
       <PageHeader
         title="Cotizador Decenal + OCT"
-        subtitle="Genera propuestas económicas profesionales de Seguro Decenal de Daños y Control Técnico (OCT)"
+        subtitle="Elige un correo, un cliente o un PDF y se autorrellena automáticamente"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -219,6 +489,8 @@ export function CotizadorView() {
               icon={<Sparkles className="h-4 w-4" />}
               onClick={() => {
                 setEntrada(ejemploReferenciaMungia(tarifas));
+                setPdfsActivos([]);
+                setEstadoAuto(null);
                 toast.ok("Ejemplo de referencia cargado (Mungia · 200.000 €)");
               }}
             >
@@ -227,7 +499,12 @@ export function CotizadorView() {
             <Button
               variant="ghost"
               icon={<RotateCcw className="h-4 w-4" />}
-              onClick={() => setEntrada(entradaInicial(tarifas))}
+              onClick={() => {
+                setEntrada(entradaInicial(tarifas));
+                setCorreoSelId("");
+                setPdfsActivos([]);
+                setEstadoAuto(null);
+              }}
             >
               Nuevo
             </Button>
@@ -237,6 +514,100 @@ export function CotizadorView() {
           </div>
         }
       />
+
+      {/* PANEL AUTORRELLENO AUTOMÁTICO */}
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Wand2 className="h-4 w-4 text-naranja-300" />
+            <h2 className="text-sm font-semibold">Autorrelleno automático desde correo, cliente o PDF</h2>
+          </div>
+          {analizando && (
+            <Badge tone="warn">
+              <Spinner className="h-3 w-3" /> Analizando…
+            </Badge>
+          )}
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="1. Desde un correo recibido">
+            <Select
+              value={correoSelId}
+              disabled={analizando}
+              onChange={(e) => void seleccionarCorreo(e.target.value)}
+            >
+              <option value="">— Elegir correo electrónico —</option>
+              {correos.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.de_nombre ? `${c.de_nombre} (${c.de_email})` : c.de_email}
+                  {c.asunto ? ` · ${c.asunto.slice(0, 35)}` : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <Field label="2. Desde un cliente guardado">
+            <Select
+              value={entrada.promotor.terceroId ?? ""}
+              disabled={analizando}
+              onChange={(e) => void seleccionarCliente(e.target.value)}
+            >
+              <option value="">— Elegir cliente (carga sus PDFs) —</option>
+              {clientes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre} {c.nif ? `(${c.nif})` : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <div className="flex flex-col justify-end">
+            <input
+              ref={pdfInputRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              className="hidden"
+              onChange={(e) => void subirPdfParaAutorrelleno(e)}
+            />
+            <Button
+              className="w-full justify-center"
+              icon={<Upload className="h-4 w-4" />}
+              loading={analizando}
+              onClick={() => pdfInputRef.current?.click()}
+            >
+              Subir PDF y rellenar todo
+            </Button>
+          </div>
+        </div>
+
+        {(estadoAuto || pdfsActivos.length > 0) && (
+          <div className="space-y-2 rounded-2xl border border-white/10 bg-black/20 p-3 text-xs">
+            {estadoAuto && (
+              <div className="flex items-center gap-2 text-orange-100">
+                <Mail className="h-3.5 w-3.5 shrink-0 text-naranja-300" />
+                <span>{estadoAuto}</span>
+              </div>
+            )}
+            {pdfsActivos.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {pdfsActivos.map((a) => (
+                  <a
+                    key={a.ruta}
+                    href={a.url ?? "#"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3 py-1 text-[11px] hover:bg-white/15"
+                  >
+                    <FileText className="h-3 w-3 text-naranja-300" />
+                    <span className="max-w-[14rem] truncate">{a.nombre}</span>
+                    <ExternalLink className="h-3 w-3 opacity-70" />
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
 
       <Tabs<ModoPresupuesto>
         value={entrada.modo}
@@ -252,29 +623,13 @@ export function CotizadorView() {
         {/* COLUMNA IZQUIERDA: FORMULARIO */}
         <div className="space-y-5">
           {/* 1. Promotor y referencias */}
-          <Card className="space-y-4">
+          <div className="glass space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-naranja-300" />
                 <h2 className="text-base font-semibold">1. Promotor / Tomador y referencias</h2>
               </div>
               <Badge tone="info">Editable</Badge>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Cargar desde tus clientes (opcional)" className="sm:col-span-2">
-                <Select value={entrada.promotor.terceroId ?? ""} onChange={(e) => seleccionarCliente(e.target.value)}>
-                  <option value="">— Escribir datos manualmente —</option>
-                  {clientes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre} {c.nif ? `(${c.nif})` : ""}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Fecha propuesta">
-                <Input type="date" value={entrada.fecha} onChange={(e) => setEntrada((p) => ({ ...p, fecha: e.target.value }))} />
-              </Field>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
@@ -328,23 +683,24 @@ export function CotizadorView() {
                   onChange={(e) => setEntrada((p) => ({ ...p, promotor: { ...p.promotor, email: e.target.value } }))}
                 />
               </Field>
-              <div className="grid grid-cols-2 gap-2">
-                {res.incluyeDecenal && (
-                  <Field label="Ref. Decenal">
-                    <Input value={entrada.refDecenal} onChange={(e) => setEntrada((p) => ({ ...p, refDecenal: e.target.value }))} />
-                  </Field>
-                )}
-                {res.incluyeOct && (
-                  <Field label="Ref. OCT">
-                    <Input value={entrada.refOct} onChange={(e) => setEntrada((p) => ({ ...p, refOct: e.target.value }))} />
-                  </Field>
-                )}
-              </div>
+              <Field label="Fecha propuesta">
+                <Input type="date" value={entrada.fecha} onChange={(e) => setEntrada((p) => ({ ...p, fecha: e.target.value }))} />
+              </Field>
+              {res.incluyeDecenal && (
+                <Field label="Ref. Decenal">
+                  <Input value={entrada.refDecenal} onChange={(e) => setEntrada((p) => ({ ...p, refDecenal: e.target.value }))} />
+                </Field>
+              )}
+              {res.incluyeOct && (
+                <Field label="Ref. OCT">
+                  <Input value={entrada.refOct} onChange={(e) => setEntrada((p) => ({ ...p, refOct: e.target.value }))} />
+                </Field>
+              )}
             </div>
-          </Card>
+          </div>
 
           {/* 2. Datos de la obra */}
-          <Card className="space-y-4">
+          <div className="glass space-y-4 p-5">
             <div className="flex items-center gap-2">
               <Calculator className="h-4 w-4 text-naranja-300" />
               <h2 className="text-base font-semibold">2. Datos técnicos de la obra</h2>
@@ -493,11 +849,11 @@ export function CotizadorView() {
                 Materiales innovadores
               </label>
             </div>
-          </Card>
+          </div>
 
           {/* 3. Seguro Decenal */}
           {res.incluyeDecenal && (
-            <Card className="space-y-4">
+            <div className="glass space-y-4 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-naranja-300" />
@@ -577,12 +933,12 @@ export function CotizadorView() {
                   ))}
                 </div>
               </div>
-            </Card>
+            </div>
           )}
 
           {/* 4. OCT */}
           {res.incluyeOct && (
-            <Card className="space-y-4">
+            <div className="glass space-y-4 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-naranja-300" />
@@ -670,11 +1026,11 @@ export function CotizadorView() {
                   ))}
                 </div>
               </div>
-            </Card>
+            </div>
           )}
 
           {/* Notas */}
-          <Card>
+          <div className="glass p-5">
             <Field label="Observaciones / notas adicionales (aparecerán en el PDF y en Facturación)">
               <Textarea
                 rows={2}
@@ -683,12 +1039,12 @@ export function CotizadorView() {
                 onChange={(e) => setEntrada((p) => ({ ...p, notas: e.target.value }))}
               />
             </Field>
-          </Card>
+          </div>
         </div>
 
-        {/* COLUMNA DERECHA: RESUMEN EN VIVO STICKY */}
-        <div className="space-y-4 lg:sticky lg:top-6">
-          <Card className="space-y-4">
+        {/* COLUMNA DERECHA: RESUMEN EN VIVO (sin HazLaser para evitar parpadeo en Chromium) */}
+        <div className="space-y-4">
+          <div className="glass space-y-4 p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">Resumen económico</h2>
               <Badge tone="ok">En tiempo real</Badge>
@@ -778,7 +1134,7 @@ export function CotizadorView() {
                   <span>{eur(res.oct.cuotaIva)}</span>
                 </div>
 
-                <div className="mt-2 border-t border-white/10 pt-2 text-[11px] space-y-1">
+                <div className="mt-2 space-y-1 border-t border-white/10 pt-2 text-[11px]">
                   {res.oct.hitosPago.map((h) => (
                     <div key={h.numero} className="flex justify-between gap-2">
                       <span className="truncate text-muted-foreground">Pago {h.numero}</span>
@@ -818,7 +1174,7 @@ export function CotizadorView() {
                 </Button>
               </SoloEscritura>
             </div>
-          </Card>
+          </div>
         </div>
       </div>
 

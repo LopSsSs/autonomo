@@ -3,11 +3,12 @@ import { SoloEscritura } from "@/components/solo-escritura";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, ArrowLeft, FilePlus2, Mail, MessageCircle, Pencil, Phone, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Calculator, Download, ExternalLink, FilePlus2, FileText, Mail, MessageCircle, Pencil, Phone, Trash2, Upload } from "lucide-react";
 import { Badge, Button, Card, EmptyState, ErrorBox, Modal, PageHeader, Spinner, Stat, Tabs } from "@/components/glass";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { eur, fechaES } from "@/lib/utils";
+import { borrarAdjuntoStorage, carpetaCliente, listarAdjuntosCliente, subirPdfACarpeta, type ArchivoAdjunto } from "@/lib/adjuntos/storage";
 import { errMsg, traerTodo } from "@/features/panel/comun";
 import { ESTADO_TONO, estadoVisible, etiquetaEstado } from "@/features/facturacion/estados";
 import { TIPO_LABEL, type Documento } from "@/features/facturacion/tipos";
@@ -20,13 +21,14 @@ import { FormCliente } from "./form-cliente";
 import { mensajeErrorTercero, TIPO_TERCERO_LABEL, type Cliente360, type Tercero } from "./tipos";
 
 type DocFila = Pick<Documento, "id" | "tipo" | "estado" | "numero_completo" | "fecha_emision" | "fecha_vencimiento" | "total" | "emitido_at">;
-type Seccion = "documentos" | "proyectos" | "tareas" | "tiempo";
+type Seccion = "documentos" | "archivos" | "proyectos" | "tareas" | "tiempo";
 
 type Datos = {
   tercero: Tercero;
   v360: Cliente360 | null;
   pendienteCobro: number;
   docs: DocFila[];
+  archivos: ArchivoAdjunto[];
   proyectos: Proyecto[];
   tareas: Tarea[];
   tiempo: RegistroTiempo[];
@@ -54,7 +56,9 @@ export function ClienteDetalle({ id }: { id: string }) {
   const [editando, setEditando] = React.useState(false);
   const [borrando, setBorrando] = React.useState(false);
   const [confirmarBorrado, setConfirmarBorrado] = React.useState(false);
+  const [subiendoPdf, setSubiendoPdf] = React.useState(false);
   const [version, setVersion] = React.useState(0);
+  const inputPdfRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
     let vivo = true;
@@ -64,7 +68,7 @@ export function ClienteDetalle({ id }: { id: string }) {
         if (e0) throw e0;
         if (!t) { if (vivo) setNoExiste(true); return; }
 
-        const [v, docs, proys, pend, tareasDirectas, tiempoDirecto] = await Promise.all([
+        const [v, docs, proys, pend, tareasDirectas, tiempoDirecto, archivos] = await Promise.all([
           sb.from("v_cliente_360").select("*").eq("tercero_id", id).maybeSingle(),
           sb.from("documentos").select("id,tipo,estado,numero_completo,fecha_emision,fecha_vencimiento,total,emitido_at").eq("tercero_id", id)
             .order("created_at", { ascending: false }).limit(200),
@@ -72,6 +76,7 @@ export function ClienteDetalle({ id }: { id: string }) {
           traerTodo<{ pendiente: number }>((d, h) => sb.from("v_cobros_pendientes").select("pendiente").eq("tercero_id", id).order("id").range(d, h)),
           sb.from("tareas").select("*").eq("tercero_id", id).order("created_at", { ascending: false }).limit(200),
           sb.from("registros_tiempo").select("*").eq("tercero_id", id).order("inicio", { ascending: false }).limit(200),
+          listarAdjuntosCliente(sb, empresa.id, id),
         ]);
         for (const r of [v, docs, proys, tareasDirectas, tiempoDirecto]) if (r.error) throw r.error;
 
@@ -98,6 +103,7 @@ export function ClienteDetalle({ id }: { id: string }) {
           v360: v360 ? { ...v360, facturado: Number(v360.facturado), cobrado: Number(v360.cobrado), pendiente: Number(v360.pendiente), horas: Number(v360.horas), horas_sin_facturar: Number(v360.horas_sin_facturar) } : null,
           pendienteCobro: pend.reduce((s, c) => s + Number(c.pendiente), 0),
           docs: ((docs.data ?? []) as DocFila[]).map((d) => ({ ...d, total: Number(d.total) })),
+          archivos,
           proyectos,
           tareas: tareas.map((x) => ({ ...x, orden: Number(x.orden) })),
           tiempo,
@@ -161,6 +167,7 @@ export function ClienteDetalle({ id }: { id: string }) {
             <SoloEscritura>
             {esCliente && (
               <>
+                <Link href={`/presupuestos?clienteId=${t.id}`} className="glass-btn"><Calculator className="h-4 w-4 text-naranja-300" />Cotizar Decenal</Link>
                 <Link href={nuevoDoc("presupuesto")} className="glass-btn"><FilePlus2 className="h-4 w-4" />Presupuesto</Link>
                 <Link href={nuevoDoc("factura")} className="glass-btn-primary"><FilePlus2 className="h-4 w-4" />Factura</Link>
               </>
@@ -205,6 +212,7 @@ export function ClienteDetalle({ id }: { id: string }) {
           onChange={setSeccion}
           items={[
             { id: "documentos", label: "Documentos", count: datos.docs.length },
+            { id: "archivos", label: "PDFs adjuntos", count: datos.archivos.length },
             { id: "proyectos", label: "Proyectos", count: datos.proyectos.length },
             { id: "tareas", label: "Tareas", count: datos.tareas.length },
             { id: "tiempo", label: "Tiempo", count: datos.tiempo.length },
@@ -241,6 +249,95 @@ export function ClienteDetalle({ id }: { id: string }) {
             </div>
           </Card>
         )
+      )}
+
+      {seccion === "archivos" && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">PDFs y documentación del cliente</h3>
+              <p className="text-xs text-muted-foreground">
+                Al generar un presupuesto para este cliente en el Cotizador, estos PDFs se analizan automáticamente.
+              </p>
+            </div>
+            <SoloEscritura>
+              <input
+                ref={inputPdfRef}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  if (file.size > 10 * 1024 * 1024) {
+                    toast.error("El PDF supera 10 MB");
+                    return;
+                  }
+                  setSubiendoPdf(true);
+                  try {
+                    await subirPdfACarpeta(sb, carpetaCliente(empresa.id, id), file);
+                    toast.ok("PDF guardado en la ficha del cliente");
+                    setVersion((v) => v + 1);
+                  } catch (err) {
+                    toast.error(errMsg(err));
+                  } finally {
+                    setSubiendoPdf(false);
+                  }
+                }}
+              />
+              <Button icon={<Upload className="h-4 w-4" />} loading={subiendoPdf} onClick={() => inputPdfRef.current?.click()}>
+                Subir PDF
+              </Button>
+            </SoloEscritura>
+          </div>
+          {datos.archivos.length === 0 ? (
+            <EmptyState
+              title="Sin PDFs guardados"
+              text="Sube aquí el proyecto básico o guarda los adjuntos desde un correo en Campañas."
+            />
+          ) : (
+            <ul className="space-y-2">
+              {datos.archivos.map((a) => (
+                <li key={a.ruta} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-sm">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <FileText className="h-4 w-4 shrink-0 text-naranja-300" />
+                    <span className="truncate font-medium">{a.nombre}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {a.url && (
+                      <>
+                        <a href={a.url} target="_blank" rel="noopener noreferrer" className="glass-btn !px-3 !py-1.5 !text-xs">
+                          <ExternalLink className="h-3.5 w-3.5" /> Ver
+                        </a>
+                        <a href={a.url} download={a.nombre} className="glass-btn-ghost !px-2.5 !py-1.5 !text-xs" title="Descargar">
+                          <Download className="h-3.5 w-3.5" />
+                        </a>
+                      </>
+                    )}
+                    <SoloEscritura>
+                      <Button
+                        variant="ghost"
+                        className="!px-2.5 !py-1.5 !text-xs text-red-300"
+                        onClick={async () => {
+                          try {
+                            await borrarAdjuntoStorage(sb, a.ruta);
+                            toast.ok("PDF eliminado");
+                            setVersion((v) => v + 1);
+                          } catch (err) {
+                            toast.error(errMsg(err));
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </SoloEscritura>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       )}
 
       {seccion === "proyectos" && (

@@ -148,13 +148,14 @@
   .glass-card { border-radius: var(--r-card); padding: 1.1rem 1.2rem; }
   .glass-xl { border-radius: var(--r-panel); padding: 1.5rem; box-shadow: var(--sombra-int), var(--sombra-ventana); --glass-tint: rgba(255,255,255,.07); }
   .glass-sheet { border-radius: var(--r-sheet); padding: 1.5rem; --glass-tint: rgba(28,28,34,.55); box-shadow: var(--sombra-int), var(--sombra-ventana); }
-  .glass-sidebar { border-radius: var(--r-panel); --glass-tint: rgba(255,255,255,.06); box-shadow: var(--sombra-int), var(--sombra-ventana); }
+  .glass-sidebar { border-radius: var(--r-panel); --glass-tint: rgba(255,255,255,.06); box-shadow: var(--sombra-int), var(--sombra-ventana); transform: translateZ(0); backface-visibility: hidden; }
   .glass-menu { border-radius: 1.25rem; --glass-tint: rgba(34,34,40,.62); padding: .35rem; }
   .glass-nav {
     /* La app usa viewport-fit=cover: el margen de seguridad evita que la barra quede bajo los botones del móvil. */
     position: fixed; z-index: 40; left: .9rem; right: .9rem; bottom: calc(.9rem + env(safe-area-inset-bottom, 0px));
     display: flex; justify-content: space-around; align-items: center; padding: .4rem .6rem;
     border-radius: var(--r-panel); --glass-tint: rgba(30,30,36,.5); box-shadow: var(--sombra-int), var(--sombra-ventana);
+    transform: translateZ(0); backface-visibility: hidden;
   }
   .glass-nav-item { display: flex; flex-direction: column; align-items: center; gap: .1rem; font-size: .68rem; color: hsl(var(--muted-foreground)); padding: .15rem .5rem; }
   .glass-nav-item .icono { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: var(--r-pill); transition: background .2s, box-shadow .2s; }

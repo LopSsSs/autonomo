@@ -56,6 +56,8 @@ import {
   type RespuestaConToma,
 } from "./datos";
 
+import { BloqueAdjuntosCliente } from "./bloque-adjuntos-cliente";
+
 type FiltroResp = "por_contestar" | "leidas" | "contestadas" | "todas" | "bajas_auto";
 
 const CLASIFICACIONES: readonly Clasificacion[] = ["interesado", "informacion", "baja", "automatico", "otro"];
@@ -441,6 +443,8 @@ export function TabRespuestas({ claveRefresco, onRefrescarContadores }: Props) {
               <div className="max-h-64 overflow-y-auto rounded-2xl border border-white/10 bg-black/25 p-4 text-sm leading-relaxed">
                 <div className="whitespace-pre-wrap break-words">{seleccionada.texto || "(Sin contenido)"}</div>
               </div>
+
+              <BloqueAdjuntosCliente respuesta={seleccionada} />
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Clasificación">
