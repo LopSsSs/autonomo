@@ -30,6 +30,7 @@ import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider
 import { SoloEscritura, usePuedeEscribir } from "@/components/solo-escritura";
 import { errMsg } from "@/features/panel/comun";
 import { FormEnsenarContestar } from "./ensenar-contestar";
+import { ConfigCorreoIonosPanel } from "./config-correo-ionos";
 import {
   contarPalabras,
   cuerpoSinPie,
@@ -62,9 +63,10 @@ type Props = {
   claveRefresco: number;
   onRefrescarPlantillas: () => Promise<void>;
   onRefrescarContadores: () => Promise<void>;
+  onCambioCorreoConfig?: (configurada: boolean) => void;
 };
 
-export function TabAjustes({ plantillas, claveRefresco, onRefrescarPlantillas, onRefrescarContadores }: Props) {
+export function TabAjustes({ plantillas, claveRefresco, onRefrescarPlantillas, onRefrescarContadores, onCambioCorreoConfig }: Props) {
   const sb = useSupabase();
   const { empresa, rol } = useEmpresa();
   const puedeEscribir = usePuedeEscribir();
@@ -303,6 +305,9 @@ export function TabAjustes({ plantillas, claveRefresco, onRefrescarPlantillas, o
           <Button variant="ghost" className="!px-2 !py-1 !text-xs" onClick={() => setAviso(null)}>Ocultar</Button>
         </div>
       )}
+
+      {/* 0. Cuenta de correo IONOS por empresa */}
+      <ConfigCorreoIonosPanel onCambioConfig={onCambioCorreoConfig} />
 
       {/* 1. Plantillas */}
       <Panel>

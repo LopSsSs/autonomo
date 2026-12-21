@@ -1,14 +1,16 @@
 "use client";
 import * as React from "react";
-import { Send } from "lucide-react";
+import { Mail, Send } from "lucide-react";
 import { Button, ErrorBox, PageHeader, Tabs } from "@/components/glass";
 import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider";
 import { SoloEscritura } from "@/components/solo-escritura";
 import { errMsg } from "@/features/panel/comun";
 import type { PlantillaCampana } from "@/lib/campanas/tipos";
+import { cargarConfigCorreoLocal } from "@/lib/campanas/correo-config";
 import {
   cargarContadores,
   cargarPlantillas,
+  cargarTrabajador,
   type ContadoresTabs,
 } from "./datos";
 import { ModalImportarContactos, type ResultadoImportarModal } from "./modal-importar-contactos";
@@ -44,6 +46,7 @@ export function CampanasView() {
   const [abrirImportar, setAbrirImportar] = React.useState(false);
   const [avisoGlobal, setAvisoGlobal] = React.useState<string | null>(null);
   const [errorGlobal, setErrorGlobal] = React.useState<string | null>(null);
+  const [correoListo, setCorreoListo] = React.useState<boolean | null>(null);
 
   const refrescarPlantillas = React.useCallback(async () => {
     try {
@@ -68,6 +71,30 @@ export function CampanasView() {
   React.useEffect(() => {
     void Promise.all([refrescarPlantillas(), refrescarContadores()]);
   }, [refrescarPlantillas, refrescarContadores]);
+
+  // Comprueba si esta empresa ya tiene su propio correo IONOS o trabajador conectado.
+  React.useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const [trab, rCfg] = await Promise.all([
+          cargarTrabajador(sb, empresa.id).catch(() => null),
+          fetch(`/api/campanas/correo-config?empresaId=${encodeURIComponent(empresa.id)}`, { cache: "no-store" })
+            .then((r) => r.json() as Promise<{ configurada?: boolean }>)
+            .catch(() => ({ configurada: false })),
+        ]);
+        if (!vivo) return;
+        const local = cargarConfigCorreoLocal(empresa.id);
+        const tiene = Boolean(trab?.latido_at) || Boolean(rCfg.configurada) || Boolean(local?.emailRemitente && local?.tienePassword);
+        setCorreoListo(tiene);
+      } catch {
+        if (vivo) setCorreoListo(false);
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [sb, empresa.id]);
 
   const alCrearCampana = (res: ResultadoNuevaCampana) => {
     setCampanaId(res.campanaId);
@@ -142,6 +169,20 @@ export function CampanasView() {
         </div>
       )}
 
+      {correoListo === false && vista !== "ajustes" && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-400/40 bg-orange-500/15 px-4 py-3 text-sm text-orange-100">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Mail className="h-4 w-4 shrink-0 text-naranja-300" />
+            <span>
+              <strong>Configura tu correo IONOS antes de enviar campañas:</strong> cada empresa debe introducir su propia cuenta IONOS (email, contraseña y servidores SMTP/IMAP).
+            </span>
+          </div>
+          <Button variant="primary" className="!px-3 !py-1.5 !text-xs shrink-0" onClick={() => setVista("ajustes")}>
+            Configurar correo IONOS
+          </Button>
+        </div>
+      )}
+
       <div className="mb-4">
         <Tabs<Vista>
           value={vista}
@@ -210,6 +251,7 @@ export function CampanasView() {
           claveRefresco={claveRefresco}
           onRefrescarPlantillas={refrescarPlantillas}
           onRefrescarContadores={refrescarContadores}
+          onCambioCorreoConfig={(ok) => setCorreoListo((prev) => (ok ? true : prev))}
         />
       )}
 

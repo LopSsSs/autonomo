@@ -10,13 +10,23 @@ import { simpleParser } from "mailparser";
 import { createClient } from "@/lib/supabase/server";
 import { nombreArchivoSeguro } from "@/lib/utils";
 import { carpetaRespuesta, listarAdjuntosRespuesta } from "@/lib/adjuntos/storage";
+import { descifrarSecreto } from "@/lib/campanas/correo-crypto";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const MAX_BYTES_PDF = 10 * 1024 * 1024; // 10 MB (límite del bucket `pdfs` en 0013_storage_mime.sql)
 
-function configImap() {
+type ConfigImap = {
+  host: string;
+  port: number;
+  secure: boolean;
+  auth: { user: string; pass: string };
+  logger: false;
+  socketTimeout: number;
+};
+
+function configImapGlobal(): ConfigImap | null {
   const user = (process.env.IMAP_USER || process.env.SMTP_USER || "").trim();
   const pass = (process.env.IMAP_PASS || process.env.SMTP_PASS || "").trim();
   if (!user || !pass) return null;
@@ -32,9 +42,7 @@ function configImap() {
 
 type AdjuntoExtraido = { nombre: string; contenido: Buffer };
 
-async function descargarPdfsDesdeImap(messageId: string | null, deEmail: string): Promise<AdjuntoExtraido[]> {
-  const cfg = configImap();
-  if (!cfg) return [];
+async function descargarPdfsDesdeImap(cfg: ConfigImap, messageId: string | null, deEmail: string): Promise<AdjuntoExtraido[]> {
 
   const cliente = new ImapFlow(cfg);
   let errorSocket: Error | null = null;
@@ -106,14 +114,55 @@ export async function GET(req: Request) {
   }
 
   const fila = resp as { id: string; empresa_id: string; message_id: string | null; de_email: string; asunto: string | null };
-  const imapOk = Boolean(configImap());
+
+  // 1. Buscar credenciales IMAP propias de esta empresa (aislamiento multi-tenant).
+  let cfgImap: ConfigImap | null = null;
+  const { data: cfgEmpresa } = await sb
+    .from("campana_correo_config")
+    .select("imap_host,imap_port,imap_user,smtp_user,smtp_pass_enc")
+    .eq("empresa_id", fila.empresa_id)
+    .maybeSingle();
+
+  if (cfgEmpresa) {
+    const c = cfgEmpresa as {
+      imap_host: string;
+      imap_port: number;
+      imap_user: string;
+      smtp_user: string;
+      smtp_pass_enc: string | null;
+    };
+    const pass = descifrarSecreto(c.smtp_pass_enc);
+    const userImap = (c.imap_user || c.smtp_user || "").trim();
+    if (userImap && pass) {
+      cfgImap = {
+        host: c.imap_host || "imap.ionos.es",
+        port: Number(c.imap_port) || 993,
+        secure: Number(c.imap_port || 993) === 993,
+        auth: { user: userImap, pass },
+        logger: false as const,
+        socketTimeout: 30_000,
+      };
+    }
+  } else {
+    // Respaldo solo si esta empresa tiene trabajador propio registrado (evita exponer el buzón global a empresas nuevas).
+    const { data: trab } = await sb
+      .from("campana_trabajador")
+      .select("latido_at")
+      .eq("empresa_id", fila.empresa_id)
+      .maybeSingle();
+    if (trab && (trab as { latido_at: string | null }).latido_at) {
+      cfgImap = configImapGlobal();
+    }
+  }
+
+  const imapOk = Boolean(cfgImap);
   let archivos = await listarAdjuntosRespuesta(sb, fila.empresa_id, fila.id);
   let sincronizado = false;
   let aviso: string | undefined;
 
-  if (imapOk && (sincronizar || archivos.length === 0)) {
+  if (cfgImap && (sincronizar || archivos.length === 0)) {
     try {
-      const descargados = await descargarPdfsDesdeImap(fila.message_id, fila.de_email);
+      const descargados = await descargarPdfsDesdeImap(cfgImap, fila.message_id, fila.de_email);
       const carpeta = carpetaRespuesta(fila.empresa_id, fila.id);
       for (const adj of descargados) {
         const limpio = nombreArchivoSeguro(adj.nombre);
@@ -131,7 +180,7 @@ export async function GET(req: Request) {
       aviso = e instanceof Error ? `No se pudo leer el buzón IMAP: ${e.message}` : "Error al consultar el buzón IMAP";
     }
   } else if (sincronizar && !imapOk) {
-    aviso = "El servidor web no tiene credenciales IMAP configuradas (IMAP_USER/IMAP_PASS o SMTP_USER/SMTP_PASS). Puedes subir los PDFs manualmente aquí o añadir esas variables en Netlify.";
+    aviso = "Configura tu correo IONOS en Campañas → Ajustes para sincronizar adjuntos del buzón automáticamente.";
   }
 
   return NextResponse.json({
