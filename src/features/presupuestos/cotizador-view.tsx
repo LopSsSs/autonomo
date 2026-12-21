@@ -478,7 +478,7 @@ export function CotizadorView() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 max-w-full space-y-5">
       <PageHeader
         title="Cotizador Decenal + OCT"
         subtitle="Elige un correo, un cliente o un PDF y se autorrellena automáticamente"
@@ -516,10 +516,10 @@ export function CotizadorView() {
       />
 
       {/* PANEL AUTORRELLENO AUTOMÁTICO */}
-      <Card className="space-y-3">
+      <Card className="min-w-0 space-y-3 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Wand2 className="h-4 w-4 text-naranja-300" />
+          <div className="flex min-w-0 items-center gap-2">
+            <Wand2 className="h-4 w-4 shrink-0 text-naranja-300" />
             <h2 className="text-sm font-semibold">Autorrelleno automático desde correo, cliente o PDF</h2>
           </div>
           {analizando && (
@@ -529,9 +529,10 @@ export function CotizadorView() {
           )}
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <Field label="1. Desde un correo recibido">
+        <div className="grid min-w-0 gap-3 md:grid-cols-3">
+          <Field label="1. Desde un correo recibido" className="min-w-0">
             <Select
+              className="w-full min-w-0 max-w-full"
               value={correoSelId}
               disabled={analizando}
               onChange={(e) => void seleccionarCorreo(e.target.value)}
@@ -546,8 +547,9 @@ export function CotizadorView() {
             </Select>
           </Field>
 
-          <Field label="2. Desde un cliente guardado">
+          <Field label="2. Desde un cliente guardado" className="min-w-0">
             <Select
+              className="w-full min-w-0 max-w-full"
               value={entrada.promotor.terceroId ?? ""}
               disabled={analizando}
               onChange={(e) => void seleccionarCliente(e.target.value)}
@@ -619,11 +621,11 @@ export function CotizadorView() {
         ]}
       />
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_360px] lg:items-start">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         {/* COLUMNA IZQUIERDA: FORMULARIO */}
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {/* 1. Promotor y referencias */}
-          <div className="glass space-y-4 p-5">
+          <div className="glass min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-naranja-300" />
@@ -700,7 +702,7 @@ export function CotizadorView() {
           </div>
 
           {/* 2. Datos de la obra */}
-          <div className="glass space-y-4 p-5">
+          <div className="glass min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
             <div className="flex items-center gap-2">
               <Calculator className="h-4 w-4 text-naranja-300" />
               <h2 className="text-base font-semibold">2. Datos técnicos de la obra</h2>
@@ -853,7 +855,7 @@ export function CotizadorView() {
 
           {/* 3. Seguro Decenal */}
           {res.incluyeDecenal && (
-            <div className="glass space-y-4 p-5">
+            <div className="glass min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-naranja-300" />
@@ -938,7 +940,7 @@ export function CotizadorView() {
 
           {/* 4. OCT */}
           {res.incluyeOct && (
-            <div className="glass space-y-4 p-5">
+            <div className="glass min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-naranja-300" />
@@ -984,26 +986,28 @@ export function CotizadorView() {
                   {entrada.misionesOct.map((m) => (
                     <div
                       key={m.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2"
+                      className="flex flex-col gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-xs">
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 text-xs sm:items-center">
                         <input
                           type="checkbox"
                           checked={m.activa}
                           onChange={() => toggleMision(m.id)}
-                          className="h-4 w-4 shrink-0 accent-orange-500"
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-orange-500 sm:mt-0"
                         />
-                        <span className="font-semibold text-naranja-300">{m.codigo}</span>
-                        <span className="truncate">{m.nombre}</span>
+                        <span className="min-w-0 break-words">
+                          <span className="font-semibold text-naranja-300">{m.codigo}</span>{" "}
+                          <span>{m.nombre}</span>
+                        </span>
                       </label>
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center justify-end gap-2">
                         {m.unidad !== "fijo" && (
                           <div className="flex items-center gap-1">
                             <Input
                               type="number"
                               min={1}
                               disabled={!m.activa}
-                              className="!w-16 !py-1 text-right text-xs disabled:opacity-40"
+                              className="!w-14 !px-2 !py-1 text-right text-xs disabled:opacity-40"
                               value={m.cantidad}
                               onChange={(e) => cambiarMision(m.id, "cantidad", Math.max(1, leerNum(e.target.value)))}
                             />
@@ -1015,7 +1019,7 @@ export function CotizadorView() {
                             type="number"
                             step="10"
                             disabled={!m.activa}
-                            className="!w-24 !py-1 text-right text-xs disabled:opacity-40"
+                            className="!w-20 !px-2 !py-1 text-right text-xs disabled:opacity-40"
                             value={m.precioUnitario}
                             onChange={(e) => cambiarMision(m.id, "precioUnitario", leerNum(e.target.value))}
                           />
@@ -1030,7 +1034,7 @@ export function CotizadorView() {
           )}
 
           {/* Notas */}
-          <div className="glass p-5">
+          <div className="glass min-w-0 overflow-hidden p-4 sm:p-5">
             <Field label="Observaciones / notas adicionales (aparecerán en el PDF y en Facturación)">
               <Textarea
                 rows={2}
@@ -1043,8 +1047,8 @@ export function CotizadorView() {
         </div>
 
         {/* COLUMNA DERECHA: RESUMEN EN VIVO (sin HazLaser para evitar parpadeo en Chromium) */}
-        <div className="space-y-4">
-          <div className="glass space-y-4 p-5">
+        <div className="min-w-0 space-y-4">
+          <div className="glass min-w-0 space-y-4 overflow-hidden p-4 sm:p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold">Resumen económico</h2>
               <Badge tone="ok">En tiempo real</Badge>

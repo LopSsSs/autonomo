@@ -112,8 +112,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="relative px-4 pb-32 pt-2 lg:ml-[18.5rem] lg:px-8 lg:pb-10 lg:pt-8">
-        <div className="mx-auto max-w-6xl animate-aparecer">{children}</div>
+      <main className="relative min-w-0 overflow-x-clip px-4 pb-32 pt-2 lg:ml-[18.5rem] lg:px-8 lg:pb-10 lg:pt-8">
+        <div className="mx-auto min-w-0 max-w-6xl animate-aparecer">{children}</div>
       </main>
 
       {/* Barra inferior flotante (móvil) */}
