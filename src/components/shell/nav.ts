@@ -1,10 +1,11 @@
-import { LayoutDashboard, FileText, Receipt, Wallet, Landmark, Users, FolderKanban, Megaphone, Settings, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, FileText, Receipt, Wallet, Landmark, Users, FolderKanban, Megaphone, Calculator, Settings, type LucideIcon } from "lucide-react";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; principal?: boolean };
 
 export const NAV: NavItem[] = [
   { href: "/panel", label: "Panel", icon: LayoutDashboard, principal: true },
   { href: "/facturacion", label: "Facturación", icon: FileText, principal: true },
+  { href: "/presupuestos", label: "Cotizador", icon: Calculator },
   { href: "/gastos", label: "Gastos", icon: Receipt, principal: true },
   { href: "/cobros", label: "Cobros", icon: Wallet },
   { href: "/fiscal", label: "Fiscal", icon: Landmark, principal: true },
