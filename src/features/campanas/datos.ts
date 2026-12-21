@@ -6,7 +6,7 @@
 import type { Tone } from "@/components/glass";
 import { errMsg, traerTodo } from "@/features/panel/comun";
 import { leerCsv } from "@/lib/campanas/importar";
-import { emailValido, normalizarEmail } from "@/lib/campanas/plantilla";
+import { emailValido, normalizarEmail, TAMANO_GATE } from "@/lib/campanas/plantilla";
 import type {
   AccionCampana,
   BajaCampana,
@@ -554,6 +554,53 @@ export async function ejecutarAccionCampana(sb: ClienteSb, campanaId: string, ac
   const { data, error } = await sb.rpc("camp_accion", { p_campana: campanaId, p_accion: accion });
   if (error) throw new Error(errMsg(error));
   return String(data) as EstadoCampana;
+}
+
+/**
+ * Reanuda una campaña detenida: devuelve a «pendiente» los envíos quitados al pararla (sin tocar los descartados
+ * por ya haber recibido envío real) y reactiva la campaña en el estado correcto (gate, revision o en_marcha).
+ */
+export async function reanudarCampanaDetenida(
+  sb: ClienteSb,
+  empresaId: string,
+  campana: Pick<Campana, "id" | "gate_aprobado_at" | "iniciada_at">,
+  gateHechos: number,
+): Promise<EstadoCampana> {
+  const resRpc = await sb.rpc("camp_accion", { p_campana: campana.id, p_accion: "reanudar" });
+  if (!resRpc.error) {
+    return String(resRpc.data) as EstadoCampana;
+  }
+
+  // Respaldo directo por RLS mientras no se aplique la migración 0032 en Supabase.
+  const { error: errEnvios } = await sb
+    .from("campana_envios")
+    .update({ estado: "pendiente" })
+    .eq("campana_id", campana.id)
+    .eq("empresa_id", empresaId)
+    .eq("estado", "quitado")
+    .is("error", null)
+    .is("tomado_at", null);
+  if (errEnvios) throw new Error(errMsg(errEnvios));
+
+  const nuevoEstado: EstadoCampana = campana.gate_aprobado_at
+    ? "en_marcha"
+    : gateHechos >= TAMANO_GATE
+      ? "revision"
+      : "gate";
+
+  const { error: errCamp } = await sb
+    .from("campanas")
+    .update({
+      estado: nuevoEstado,
+      motivo_pausa: null,
+      terminada_at: null,
+      iniciada_at: campana.iniciada_at ?? new Date().toISOString(),
+    })
+    .eq("id", campana.id)
+    .eq("empresa_id", empresaId);
+  if (errCamp) throw new Error(errMsg(errCamp));
+
+  return nuevoEstado;
 }
 
 /** Cierra una campaña para moverla a «Campañas cerradas» sin borrar su historial. Si aún estaba activa, la detiene antes. */

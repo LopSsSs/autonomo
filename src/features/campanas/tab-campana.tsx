@@ -58,6 +58,7 @@ import {
   horaMadrid,
   leerCerradasLocales,
   MARCA_CERRADA,
+  reanudarCampanaDetenida,
   restaurarCampana,
   tiempoRelativo,
   type ContadoresTabs,
@@ -264,9 +265,13 @@ export function TabCampana({
     setOcupadoAccion(accion);
     setError(null);
     try {
-      await ejecutarAccionCampana(sb, campana.id, accion);
+      if (accion === "reanudar" && campana.estado === "detenida") {
+        await reanudarCampanaDetenida(sb, empresa.id, campana, resumen?.gateHechos ?? 0);
+      } else {
+        await ejecutarAccionCampana(sb, campana.id, accion);
+      }
       setConfirmarDetener(false);
-      await recargar(true);
+      await recargar(true, true);
     } catch (e: unknown) {
       setError(errMsg(e));
     } finally {
@@ -545,7 +550,8 @@ export function TabCampana({
                         Iniciar
                       </Button>
                     )}
-                    {campana.estado === "pausada" && (
+                    {(campana.estado === "pausada" ||
+                      (campana.estado === "detenida" && ((resumen?.quitados ?? 0) + (resumen?.pendientes ?? 0) > 0))) && (
                       <Button
                         variant="primary"
                         icon={<Play className="h-4 w-4" />}
@@ -873,7 +879,7 @@ export function TabCampana({
                     </span>
                     {topeGuardado && <span className="text-xs text-emerald-300">Guardado</span>}
                   </div>
-                  {!esCerradas && campana.estado !== "terminada" && campana.estado !== "detenida" && puedeEscribir && (
+                  {!esCerradas && campana.estado !== "terminada" && puedeEscribir && (
                     <div className="mt-1.5 space-y-1.5">
                       <input
                         type="range"
@@ -967,7 +973,7 @@ export function TabCampana({
         }
       >
         <p className="text-sm text-muted-foreground">
-          Los envíos que sigan pendientes en <strong className="text-foreground">«{campana?.nombre}»</strong> pasarán a estado <strong>Quitado</strong> y la campaña no se podrá reanudar. El historial de lo ya enviado se conserva.
+          Los envíos que sigan pendientes en <strong className="text-foreground">«{campana?.nombre}»</strong> quedarán parados en estado <strong>Quitado</strong>. Podrás reanudarla más adelante cuando quieras, o cerrarla para guardarla en «Campañas cerradas». El historial de lo ya enviado se conserva.
         </p>
       </Modal>
     </div>
