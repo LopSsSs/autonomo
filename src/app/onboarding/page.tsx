@@ -17,10 +17,32 @@ export default function OnboardingPage() {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   React.useEffect(() => {
-    sb.auth.getUser().then(({ data }) => {
-      if (!data.user) router.push("/login");
+    let activo = true;
+    sb.auth.getUser().then(async ({ data }) => {
+      if (!activo) return;
+      if (!data.user) {
+        router.push("/login");
+        return;
+      }
+      if (data.user.email) {
+        setF((s) => (s.email ? s : { ...s, email: data.user.email ?? "" }));
+      }
+      // Si el usuario ya tiene empresa asociada, entra directamente a sus datos.
+      const { data: miembro } = await sb.from("miembros").select("empresa_id").eq("user_id", data.user.id).limit(1).maybeSingle();
+      if (activo && miembro?.empresa_id) {
+        router.replace("/panel");
+      }
     });
+    return () => {
+      activo = false;
+    };
   }, [sb, router]);
+
+  async function cerrarSesion() {
+    await sb.auth.signOut();
+    router.push("/login");
+    router.refresh();
+  }
 
   async function crear(e: React.FormEvent) {
     e.preventDefault();
@@ -54,12 +76,17 @@ export default function OnboardingPage() {
       <div className="app-backdrop" aria-hidden />
       <div className="logo-marca logo-marca--fondo" aria-hidden />
       <form onSubmit={crear} className="glass-xl relative z-10 w-full max-w-2xl space-y-5">
-        <div className="flex items-center gap-3">
-          <span className="logo-chico !h-14 !w-11" />
-          <div>
-            <h1 className="text-2xl font-semibold">Configura tu empresa</h1>
-            <p className="text-sm text-muted-foreground">Estos datos aparecerán en tus facturas y sirven para tus impuestos. Podrás cambiarlos luego en Ajustes.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="logo-chico !h-14 !w-11" />
+            <div>
+              <h1 className="text-2xl font-semibold">Configura tu empresa</h1>
+              <p className="text-sm text-muted-foreground">Tu espacio empieza completamente vacío. Estos datos aparecerán en tus facturas y podrás cambiarlos luego en Ajustes.</p>
+            </div>
           </div>
+          <button type="button" onClick={cerrarSesion} className="glass-btn !px-3 !py-1.5 !text-xs">
+            Cambiar de cuenta
+          </button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Nombre o razón social *"><Input required value={f.razon_social} onChange={set("razon_social")} /></Field>

@@ -9,6 +9,8 @@ import { useEmpresa, useSupabase } from "@/components/providers/empresa-provider
 import { Modal, HazLaser } from "@/components/glass";
 import { cn } from "@/lib/utils";
 import { purgarCache } from "@/lib/cache-vistas";
+import { bloquearSesionBiometrica } from "@/lib/auth/biometria";
+import { BloqueoBiometrico } from "@/components/auth/bloqueo-biometrico";
 
 function activo(path: string, href: string) {
   return path === href || path.startsWith(href + "/");
@@ -29,6 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   async function salir() {
     purgarCache(); // nada de la empresa queda en memoria para el siguiente usuario de este navegador
+    bloquearSesionBiometrica();
     await sb.auth.signOut();
     router.push("/login");
     router.refresh();
@@ -37,6 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh">
+      <BloqueoBiometrico />
       <div className="app-backdrop" aria-hidden><div className="logo-marca logo-marca--app" /></div>
       {/* Barra lateral (escritorio) */}
       <aside className="glass-sidebar fixed bottom-4 left-4 top-4 z-30 hidden w-[17rem] flex-col p-4 lg:flex">

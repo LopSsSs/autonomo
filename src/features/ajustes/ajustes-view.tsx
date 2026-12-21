@@ -6,6 +6,7 @@ import { useToast } from "@/components/providers/toast-provider";
 import { Badge, Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Select, Tabs } from "@/components/glass";
 import { eur, fechaES } from "@/lib/utils";
 import { filasDesdeJson, parseJsonRaw, verificarCadena, type ResultadoCadena } from "./cadena";
+import { SeguridadTab } from "./seguridad-ajustes";
 import dynamic from "next/dynamic";
 // La pestaña VERI*FACTU (la más pesada) solo se descarga al abrirla.
 const AjustesVerifactu = dynamic(() => import("./verifactu-ajustes").then((m) => m.AjustesVerifactu), { ssr: false });
@@ -16,7 +17,7 @@ type Campo = string | number | boolean | null | undefined;
 const v = (x: Campo): string | number => (x == null || typeof x === "boolean" ? "" : x);
 const t = (x: Campo): string => (x == null ? "" : String(x));
 type Fila = Record<string, Campo>;
-type Tab = "empresa" | "perfil" | "epigrafes" | "catalogo" | "series" | "cuotas" | "verifactu" | "auditoria";
+type Tab = "empresa" | "perfil" | "epigrafes" | "catalogo" | "series" | "cuotas" | "verifactu" | "seguridad" | "auditoria";
 const num = (v: unknown) => (v === "" || v == null ? null : Number(v));
 
 function Guardar({ cargando, error }: { cargando: boolean; error: string | null }) {
@@ -31,10 +32,11 @@ export function AjustesView() {
       <div className="mb-5 overflow-x-auto pb-1">
         <Tabs value={tab} onChange={setTab} items={[
           { id: "empresa", label: "Empresa" }, { id: "perfil", label: "Perfil fiscal" }, { id: "epigrafes", label: "Epígrafes IAE" },
-          { id: "catalogo", label: "Catálogo" }, { id: "series", label: "Series" }, { id: "cuotas", label: "Cuotas de autónomo" }, { id: "verifactu", label: "VERI*FACTU" }, { id: "auditoria", label: "Auditoría" },
+          { id: "catalogo", label: "Catálogo" }, { id: "series", label: "Series" }, { id: "cuotas", label: "Cuotas de autónomo" }, { id: "verifactu", label: "VERI*FACTU" }, { id: "seguridad", label: "Seguridad y huella" }, { id: "auditoria", label: "Auditoría" },
         ]} />
       </div>
       {tab === "verifactu" && <AjustesVerifactu />}
+      {tab === "seguridad" && <SeguridadTab />}
       {tab === "empresa" && <EmpresaTab />}
       {tab === "perfil" && <PerfilTab />}
       {tab === "epigrafes" && <EpigrafesTab />}
