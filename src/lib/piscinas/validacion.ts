@@ -3,7 +3,7 @@ import { z } from "zod";
 import { camposDe } from "./checklist";
 import type { DatosPaso } from "./tipos";
 
-const vacioANull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+const vacioANull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : (v ?? null));
 const aNumero = (v: unknown) => {
   const x = vacioANull(v);
   if (typeof x !== "string") return x ?? null;
