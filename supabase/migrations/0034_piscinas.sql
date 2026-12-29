@@ -1,7 +1,7 @@
 -- 0034 · Pestaña «Piscinas» (fontanería de piscinas). Módulo independiente: solo comparte empresa, sesión y permisos.
 -- No toca ninguna tabla existente. Reversible con supabase/rollback/0034_piscinas_down.sql.
 -- Requiere 0001 y 0012 (es_miembro, puede_escribir_empresa, es_miembro_ruta, es_escritor_ruta).
--- PENDIENTE de aplicar en remoto.
+-- Aplicada en remoto el 2026-12-29.
 
 create table public.piscina_obras (
   id uuid primary key default gen_random_uuid(),
