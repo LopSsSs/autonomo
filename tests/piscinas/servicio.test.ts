@@ -20,7 +20,9 @@ describe("obras", () => {
     const o = await guardarObra(sb(), EMPRESA_ID, form);
     expect(o.volumen_m3).toBe(48);
     expect(o.notas).toBeNull();
-    expect((await listarPasos(sb(), o.id)).map((p) => p.clave)).toEqual(PASOS_ESTANDAR.map((p) => p.clave));
+    const pasos = await listarPasos(sb(), o.id);
+    expect(pasos.map((p) => p.clave)).toEqual(PASOS_ESTANDAR.map((p) => p.clave));
+    expect(pasos.every((p) => p.completado_at === null)).toBe(true);
   });
 
   it("edita y recalcula el volumen", async () => {

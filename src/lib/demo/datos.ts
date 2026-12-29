@@ -2,6 +2,8 @@
  * Datos de EJEMPLO del modo demo (en memoria, nunca se guardan en Supabase). Nombres y NIF inventados.
  * Se generan respecto al año en curso para que panel, fiscal y cobros tengan contenido.
  */
+import { piscinasDemo } from "./piscinas";
+
 export type Fila = Record<string, unknown>;
 
 export const EMPRESA_ID = "00000000-0000-4000-8000-0000000000e1";
@@ -401,6 +403,7 @@ export function crearDatosDemo(hoy = new Date()): Record<string, Fila[]> {
     bienes_inversion: [], movimientos_banco: [], reglas_conciliacion: [], series_numeracion: [], enlaces_firma: [], audit_log: [],
     vf_registros: [], vf_registro_eventos: [], vf_envios: [],
     campanas, campana_envios: campanaEnvios, campana_contactos: campanaContactos, campana_respuestas: campanaRespuestas,
+    ...piscinasDemo(EMPRESA_ID, anio),
     campana_plantillas: campanaPlantillas, campana_bajas: campanaBajas, campana_aprendizaje: campanaAprendizaje, camp_trabajador: campTrabajador,
   };
 }

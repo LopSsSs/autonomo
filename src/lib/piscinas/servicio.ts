@@ -64,7 +64,7 @@ export async function guardarObra(sb: SupabaseClient, empresaId: string, form: u
 }
 
 export async function crearChecklist(sb: SupabaseClient, empresaId: string, obraId: string): Promise<void> {
-  const filas = PASOS_ESTANDAR.map((p, i) => ({ empresa_id: empresaId, obra_id: obraId, clave: p.clave, titulo: p.titulo, orden: i, datos: {} }));
+  const filas = PASOS_ESTANDAR.map((p, i) => ({ empresa_id: empresaId, obra_id: obraId, clave: p.clave, titulo: p.titulo, orden: i, datos: {}, completado_at: null }));
   comprobar(await sb.from("piscina_pasos").upsert(filas, { onConflict: "obra_id,clave", ignoreDuplicates: true }));
 }
 
@@ -94,7 +94,7 @@ export async function anadirPaso(sb: SupabaseClient, empresaId: string, obraId: 
   const t = titulo.trim();
   if (!t) throw new Error("Escribe el nombre del paso");
   if (t.length > 200) throw new Error("El nombre del paso es demasiado largo");
-  comprobar(await sb.from("piscina_pasos").insert({ empresa_id: empresaId, obra_id: obraId, titulo: t, orden, datos: {} }));
+  comprobar(await sb.from("piscina_pasos").insert({ empresa_id: empresaId, obra_id: obraId, titulo: t, orden, clave: null, datos: {}, completado_at: null }));
 }
 
 export async function listar<T>(sb: SupabaseClient, tabla: "piscina_equipos" | "piscina_partes" | "piscina_averias" | "piscina_fotos", obraId: string, orden: string): Promise<T[]> {
