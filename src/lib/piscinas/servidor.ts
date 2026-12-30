@@ -9,8 +9,8 @@ export const error = (mensaje: string, status: number) => NextResponse.json({ er
 
 export async function prepararIA(empresaId: unknown): Promise<{ sb: SupabaseClient; clave: string; empresaId: string } | { respuesta: NextResponse }> {
   if (MODO_DEMO) return { respuesta: error("La IA no está disponible en el modo demo.", 503) };
-  const clave = process.env.GEMINI_API_KEY?.trim();
-  if (!clave) return { respuesta: error("Falta GEMINI_API_KEY en el servidor.", 501) };
+  const clave = process.env.PISCINAS_GEMINI_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim();
+  if (!clave) return { respuesta: error("Falta PISCINAS_GEMINI_API_KEY o GEMINI_API_KEY en el servidor.", 501) };
   const sb = (await createClient()) as unknown as SupabaseClient;
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return { respuesta: error("Sesión no válida", 401) };

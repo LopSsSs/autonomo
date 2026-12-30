@@ -4,7 +4,7 @@ Módulo independiente. Comparte solo sesión, empresa, permisos y la carcasa de 
 
 ## Puesta en marcha (una vez)
 1. Supabase → SQL Editor: ejecutar `supabase/migrations/0034_piscinas.sql`.
-2. Comprobar que `GEMINI_API_KEY` está en Netlify (y en `.env.local` para probar en local). Opcional: `PISCINAS_GEMINI_MODEL`.
+2. Comprobar que `PISCINAS_GEMINI_API_KEY` (o `GEMINI_API_KEY` como respaldo) está en Netlify y en `.env.local` para probar en local. Opcional: `PISCINAS_GEMINI_MODEL` (por defecto `gemini-2.5-flash`, con `gemini-3.5-flash-lite` de reserva).
 3. Desplegar. La pestaña está en el menú «Más» (móvil) y en la barra lateral (escritorio).
 
 Deshacer: `supabase/rollback/0034_piscinas_down.sql` (borra los datos de Piscinas; vaciar antes el bucket `piscinas`).

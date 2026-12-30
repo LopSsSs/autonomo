@@ -1,6 +1,6 @@
-/** Llamada a Gemini para «Piscinas». SOLO servidor: usa GEMINI_API_KEY. */
+/** Llamada a Gemini para «Piscinas». SOLO servidor: usa PISCINAS_GEMINI_API_KEY (o GEMINI_API_KEY). */
 const URL_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-export const MODELOS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"] as const;
+export const MODELOS = ["gemini-2.5-flash", "gemini-3.5-flash-lite"] as const;
 
 export type Parte = { text: string } | { inline_data: { mime_type: string; data: string } };
 export type Turno = { role: "user" | "model"; parts: Parte[] };
@@ -12,6 +12,7 @@ export async function preguntarGemini(o: {
   const llamar = o.fetchImpl ?? fetch;
   const modelos = o.modelo ? [o.modelo, ...MODELOS] : [...MODELOS];
   const limite = Date.now() + (o.timeoutMs ?? 50_000);
+  const maxPorIntento = Math.min(o.timeoutMs ?? 50_000, 20_000);
   let ultimo: RespuestaIA = { ok: false, status: 502, error: "No se pudo contactar con la IA. Inténtalo otra vez." };
 
   for (const modelo of modelos) {
@@ -26,7 +27,7 @@ export async function preguntarGemini(o: {
           contents: o.turnos,
           generationConfig: { maxOutputTokens: 8192, ...(o.json ? { responseMimeType: "application/json" } : {}) },
         }),
-        signal: AbortSignal.timeout(queda),
+        signal: AbortSignal.timeout(Math.min(queda, maxPorIntento)),
       });
       if (!res.ok) {
         console.error(`[piscinas] Gemini (${modelo}) respondió ${res.status}`);

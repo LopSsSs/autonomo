@@ -15,10 +15,10 @@ export const esquemaPregunta = z.object({
 });
 export type Pregunta = z.infer<typeof esquemaPregunta>;
 
-/** La foto debe estar en la carpeta de la propia empresa y solo se admite en el modo de cuadros. */
+/** La foto debe estar en la carpeta de chat de la propia empresa. */
 export function fotoPermitida(p: Pick<Pregunta, "empresaId" | "ambito" | "fotoRuta">): boolean {
   if (p.fotoRuta === null) return true;
-  return p.ambito === "cuadros" && new RegExp(`^${p.empresaId}/chat/[0-9a-f-]{36}\\.jpg$`, "i").test(p.fotoRuta);
+  return new RegExp(`^${p.empresaId}/chat/[0-9a-f-]{36}\\.jpg$`, "i").test(p.fotoRuta);
 }
 
 export async function responder(sb: SupabaseClient, p: Pregunta, clave: string, ia = preguntarGemini, modelo?: string): Promise<RespuestaIA> {

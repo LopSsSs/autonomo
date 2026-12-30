@@ -42,7 +42,9 @@ function Conversacion({ obra, ambito }: { obra?: Obra; ambito: Ambito }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           empresaId: empresa.id, obraId: obra?.id ?? null, ambito, fotoRuta: ruta,
-          pregunta: pregunta.trim() || "Revisa este cuadro: qué se ve, posibles fallos y qué comprobar.",
+          pregunta: pregunta.trim() || (ambito === "cuadros"
+            ? "Revisa este cuadro: qué se ve, posibles fallos y qué comprobar."
+            : "Analiza esta foto de la piscina o instalación: qué se ve, metros cúbicos aproximados si se aprecia el vaso y qué tener en cuenta."),
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -81,7 +83,7 @@ function Conversacion({ obra, ambito }: { obra?: Obra; ambito: Ambito }) {
           <div className="text-xs font-semibold text-muted-foreground">{m.rol === "usuario" ? "Tú" : "Asistente"}</div>
           {m.foto_ruta && datos.urls.get(m.foto_ruta) && (
             // eslint-disable-next-line @next/next/no-img-element -- URL firmada temporal de Storage
-            <img src={datos.urls.get(m.foto_ruta)} alt="Foto del cuadro" className="mt-2 max-h-64 rounded-xl" />
+            <img src={datos.urls.get(m.foto_ruta)} alt={ambito === "cuadros" ? "Foto del cuadro" : "Foto adjunta"} className="mt-2 max-h-64 rounded-xl" />
           )}
           <p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.texto}</p>
         </Card>
@@ -90,12 +92,12 @@ function Conversacion({ obra, ambito }: { obra?: Obra; ambito: Ambito }) {
       <ErrorBox message={error} />
       {puede && (
         <div className="grid gap-2">
-          {ambito === "cuadros" && (foto ? (
+          {foto ? (
             <div className="flex items-center justify-between gap-2 rounded-2xl bg-white/5 px-4 py-2 text-sm">
               <span className="truncate">Foto lista: {foto.name}</span>
               <IconButton label="Quitar foto" onClick={() => setFoto(null)}><X className="h-4 w-4" /></IconButton>
             </div>
-          ) : <ElegirFoto ocupado={enviando} onFotos={(f) => setFoto(f[0] ?? null)} />)}
+          ) : <ElegirFoto ocupado={enviando} onFotos={(f) => setFoto(f[0] ?? null)} />}
           <Textarea rows={3} aria-label="Tu pregunta" placeholder={ambito === "cuadros" ? "Ej.: ¿cómo conecto el contactor de la bomba al reloj?" : "Ej.: ¿por qué coge aire la bomba?"} value={pregunta} onChange={(e) => setPregunta(e.target.value)} />
           <Button variant="primary" className="!py-3" loading={enviando} icon={<Send className="h-4 w-4" />} onClick={enviar}>Preguntar</Button>
           {datos.mensajes.length > 0 && <BotonBorrar texto="Vaciar historial" onBorrar={vaciar} />}

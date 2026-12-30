@@ -45,6 +45,14 @@ describe("cliente de Gemini", () => {
     expect(f.mock.calls[0]![1].headers["x-goog-api-key"]).toBe("k");
     expect(f.mock.calls[1]![0]).toContain(MODELOS[1]);
   });
+
+  it("pasa al modelo de reserva si el primero agota el tiempo o lanza error", async () => {
+    const f = vi.fn().mockRejectedValueOnce(new DOMException("timeout", "TimeoutError")).mockResolvedValueOnce(respuesta(200, "respaldo"));
+    const r = await preguntarGemini({ clave: "k", sistema: "s", turnos: [], fetchImpl: f, timeoutMs: 10_000 });
+    expect(r).toEqual({ ok: true, texto: "respaldo" });
+    expect(f.mock.calls[0]![0]).toContain(MODELOS[0]);
+    expect(f.mock.calls[1]![0]).toContain(MODELOS[1]);
+  });
 });
 
 describe("asistente", () => {
@@ -75,11 +83,12 @@ describe("asistente", () => {
     expect(await mensajes()).toEqual([]);
   });
 
-  it("solo admite fotos de la propia empresa y en cuadros", () => {
+  it("admite fotos de la propia empresa en general y cuadros, y rechaza rutas ajenas", () => {
     const ruta = `${EMPRESA_ID}/chat/00000000-0000-4000-8000-000000000001.jpg`;
     expect(fotoPermitida({ empresaId: EMPRESA_ID, ambito: "cuadros", fotoRuta: ruta })).toBe(true);
-    expect(fotoPermitida({ empresaId: EMPRESA_ID, ambito: "general", fotoRuta: ruta })).toBe(false);
+    expect(fotoPermitida({ empresaId: EMPRESA_ID, ambito: "general", fotoRuta: ruta })).toBe(true);
     expect(fotoPermitida({ empresaId: EMPRESA_ID, ambito: "cuadros", fotoRuta: `otra/chat/x.jpg` })).toBe(false);
+    expect(fotoPermitida({ empresaId: EMPRESA_ID, ambito: "general", fotoRuta: `${EMPRESA_ID}/otra/00000000-0000-4000-8000-000000000001.jpg` })).toBe(false);
   });
 });
 
