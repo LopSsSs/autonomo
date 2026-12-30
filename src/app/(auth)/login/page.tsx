@@ -8,8 +8,11 @@ import { Button, Field, Input, ErrorBox } from "@/components/glass";
 import { BotonGoogle } from "@/components/auth/boton-google";
 import { createClient } from "@/lib/supabase/client";
 import {
-  biometriaDisponible,
+  esCancelacionBiometria,
+  guardarCredencialNavegador,
   leerConfigBiometria,
+  marcarSesionDesbloqueada,
+  soporteWebAuthn,
   verificarBiometria,
   type ConfigBiometria,
 } from "@/lib/auth/biometria";
@@ -34,6 +37,9 @@ function Formulario() {
   const [cargando, setCargando] = React.useState(false);
   const [cargandoHuella, setCargandoHuella] = React.useState(false);
   const [bioConfig, setBioConfig] = React.useState<ConfigBiometria | null>(null);
+  const [mostrarFormulario, setMostrarFormulario] = React.useState(true);
+  const [comprobadoBio, setComprobadoBio] = React.useState(false);
+  const autoLanzadoRef = React.useRef(false);
   const passwordRef = React.useRef<HTMLInputElement>(null);
 
   const volver = params.get("volver") ?? "";
@@ -44,43 +50,16 @@ function Formulario() {
     const errParam = params.get("error");
     if (errParam && ERRORES_OAUTH[errParam]) {
       setError(ERRORES_OAUTH[errParam]);
+      setMostrarFormulario(true);
     }
   }, [params]);
 
-  React.useEffect(() => {
-    let activo = true;
-    const guardada = leerConfigBiometria();
-    if (!guardada) return;
-    biometriaDisponible().then((ok) => {
-      if (activo && ok) setBioConfig(guardada);
-    });
-    return () => {
-      activo = false;
-    };
-  }, []);
-
-  async function entrar(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setAviso(null);
-    setCargando(true);
-    const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
-    if (error) {
-      setError(error.message === "Invalid login credentials" ? "Email o contraseña incorrectos." : error.message);
-      setCargando(false);
-      return;
-    }
-    router.push(destino);
-    router.refresh();
-  }
-
-  async function entrarConHuella() {
-    if (!bioConfig) return;
+  const intentarAccesoConHuella = React.useCallback(async (cfg: ConfigBiometria, automatico: boolean) => {
     setError(null);
     setAviso(null);
     setCargandoHuella(true);
     try {
-      const verificada = await verificarBiometria(bioConfig);
+      const verificada = await verificarBiometria(cfg);
       if (verificada.provider === "google") {
         const callbackUrl = new URL("/auth/callback", window.location.origin);
         if (seguro) callbackUrl.searchParams.set("volver", volver);
@@ -103,14 +82,15 @@ function Formulario() {
         try {
           const cred = (await navigator.credentials.get({
             password: true,
-            mediation: "optional",
+            mediation: automatico ? "silent" : "optional",
           } as CredentialRequestOptions)) as PasswordCredentialNavegador | null;
           if (cred?.id && cred.password) {
-            const { error: errSign } = await createClient().auth.signInWithPassword({
+            const { data: resSign, error: errSign } = await createClient().auth.signInWithPassword({
               email: cred.id,
               password: cred.password,
             });
             if (!errSign) {
+              if (resSign.user?.id) marcarSesionDesbloqueada(resSign.user.id);
               router.push(destino);
               router.refresh();
               return;
@@ -122,13 +102,108 @@ function Formulario() {
       }
 
       setEmail(verificada.email);
-      setAviso("Huella verificada. Introduce tu contraseña para reabrir la sesión (puedes guardarla en tu móvil o usar Google para entrar con un toque).");
+      setMostrarFormulario(true);
+      setAviso("Huella verificada. Introduce tu contraseña esta vez para guardarla en el gestor seguro de tu móvil (las próximas veces entrarás solo con la huella), o usa Google.");
       setCargandoHuella(false);
       window.setTimeout(() => passwordRef.current?.focus(), 50);
     } catch (err) {
+      if (automatico && esCancelacionBiometria(err)) {
+        // Si el navegador exige gesto del usuario o canceló el diálogo, se mantiene la vista de huella sin error rojo.
+        setCargandoHuella(false);
+        return;
+      }
       setError(err instanceof Error ? err.message : "No se pudo verificar la huella.");
       setCargandoHuella(false);
     }
+  }, [destino, router, seguro, volver]);
+
+  React.useEffect(() => {
+    const guardada = leerConfigBiometria();
+    const hayErrorOauth = Boolean(params.get("error"));
+    if (guardada && soporteWebAuthn()) {
+      setBioConfig(guardada);
+      setMostrarFormulario(hayErrorOauth);
+      setComprobadoBio(true);
+      if (!autoLanzadoRef.current && !hayErrorOauth) {
+        autoLanzadoRef.current = true;
+        void intentarAccesoConHuella(guardada, true);
+      }
+      return;
+    }
+    setComprobadoBio(true);
+  }, [intentarAccesoConHuella, params]);
+
+  async function entrar(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setAviso(null);
+    setCargando(true);
+    const correo = email.trim();
+    const { data, error } = await createClient().auth.signInWithPassword({ email: correo, password });
+    if (error) {
+      setError(error.message === "Invalid login credentials" ? "Email o contraseña incorrectos." : error.message);
+      setCargando(false);
+      return;
+    }
+    if (data.user?.id) marcarSesionDesbloqueada(data.user.id);
+    await guardarCredencialNavegador(correo, password);
+    router.push(destino);
+    router.refresh();
+  }
+
+  function entrarConHuella() {
+    if (!bioConfig || cargandoHuella) return;
+    void intentarAccesoConHuella(bioConfig, false);
+  }
+
+  if (!comprobadoBio) {
+    return null;
+  }
+
+  // Cuando hay huella configurada en este móvil, mostramos primero la pantalla limpia de desbloqueo biométrico
+  // (sin enseñar el formulario de correo salvo que el usuario pulse «Usar correo u otra cuenta»).
+  if (bioConfig && !mostrarFormulario) {
+    return (
+      <div className="space-y-5 text-center">
+        <button
+          type="button"
+          onClick={entrarConHuella}
+          disabled={cargandoHuella}
+          aria-label="Coloca tu huella para entrar"
+          className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-naranja-400/40 bg-naranja-500/15 text-naranja-300 transition hover:scale-105 hover:bg-naranja-500/25 active:scale-95 disabled:opacity-80"
+        >
+          <Fingerprint className={cargandoHuella ? "h-10 w-10 animate-pulse" : "h-10 w-10"} />
+        </button>
+        <div>
+          <p className="text-sm font-medium">{bioConfig.email}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {cargandoHuella ? "Coloca tu huella en el sensor del móvil…" : "Toca el icono o el botón para desbloquear con tu huella."}
+          </p>
+        </div>
+        <ErrorBox message={error} />
+        <Button
+          type="button"
+          variant="primary"
+          loading={cargandoHuella}
+          icon={<Fingerprint className="h-5 w-5" />}
+          onClick={entrarConHuella}
+          className="w-full !py-3"
+        >
+          Entrar con huella / Face ID
+        </Button>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setAviso(null);
+            setMostrarFormulario(true);
+          }}
+          className="text-xs text-muted-foreground transition hover:text-white"
+        >
+          Usar correo u otra cuenta
+        </button>
+      </div>
+    );
   }
 
   return (

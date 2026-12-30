@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Field, Input, ErrorBox } from "@/components/glass";
 import { BotonGoogle } from "@/components/auth/boton-google";
+import { guardarCredencialNavegador, marcarSesionDesbloqueada } from "@/lib/auth/biometria";
 import { createClient } from "@/lib/supabase/client";
 
 export default function RegistroPage() {
@@ -27,6 +28,8 @@ export default function RegistroPage() {
     setCargando(false);
     if (error) return setError(error.message);
     if (data.session) {
+      if (data.user?.id) marcarSesionDesbloqueada(data.user.id);
+      await guardarCredencialNavegador(email.trim(), password);
       router.push("/onboarding");
       router.refresh();
     } else {

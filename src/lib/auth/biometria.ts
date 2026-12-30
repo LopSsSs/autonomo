@@ -50,16 +50,53 @@ function retoAleatorio(longitud = 32): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** Comprueba si el navegador y el dispositivo soportan huella / Face ID (autenticador de plataforma). */
-export async function biometriaDisponible(): Promise<boolean> {
+/** Error lanzado cuando el usuario cancela o el navegador exige un toque antes de abrir el sensor. */
+export class ErrorCancelacionBiometria extends Error {
+  constructor(mensaje = "Verificación cancelada. Pulsa para volver a intentarlo.") {
+    super(mensaje);
+    this.name = "ErrorCancelacionBiometria";
+  }
+}
+
+export function esCancelacionBiometria(err: unknown): boolean {
+  return err instanceof ErrorCancelacionBiometria;
+}
+
+/** Comprobación síncrona de que el navegador admite WebAuthn sobre HTTPS (sin esperar consulta al SO). */
+export function soporteWebAuthn(): boolean {
   if (typeof window === "undefined") return false;
   if (!window.isSecureContext) return false;
-  if (typeof PublicKeyCredential === "undefined") return false;
+  return typeof PublicKeyCredential !== "undefined";
+}
+
+/** Comprueba si el navegador y el dispositivo soportan huella / Face ID (autenticador de plataforma). */
+export async function biometriaDisponible(): Promise<boolean> {
+  if (!soporteWebAuthn()) return false;
   if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function") return false;
   try {
     return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
   } catch {
     return false;
+  }
+}
+
+interface PasswordCredentialConstructor {
+  new (data: { id: string; password: string; name?: string }): Credential;
+}
+
+/**
+ * Guarda la credencial en el gestor seguro del navegador/móvil (PasswordCredential API).
+ * Nunca se almacena ninguna contraseña en `localStorage` ni en código de la app.
+ */
+export async function guardarCredencialNavegador(email: string, password: string): Promise<void> {
+  if (typeof window === "undefined") return;
+  const w = window as unknown as { PasswordCredential?: PasswordCredentialConstructor };
+  if (!w.PasswordCredential || !navigator.credentials?.store) return;
+  try {
+    const cred = new w.PasswordCredential({ id: email, password, name: email });
+    await navigator.credentials.store(cred);
+  } catch {
+    /* navegador no permite guardar o el usuario lo rechazó */
   }
 }
 
@@ -224,8 +261,7 @@ export async function verificarBiometria(config?: ConfigBiometria | null): Promi
   if (!actual) {
     throw new Error("No hay ninguna huella activada en este dispositivo.");
   }
-  const disponible = await biometriaDisponible();
-  if (!disponible) {
+  if (!soporteWebAuthn()) {
     throw new Error("Este dispositivo no permite verificación biométrica en este navegador.");
   }
 
@@ -238,7 +274,7 @@ export async function verificarBiometria(config?: ConfigBiometria | null): Promi
       {
         type: "public-key",
         id: base64UrlABytes(actual.credentialId),
-        transports: ["internal"],
+        transports: ["internal", "hybrid"],
       },
     ],
   };
@@ -252,7 +288,7 @@ export async function verificarBiometria(config?: ConfigBiometria | null): Promi
     return actual;
   } catch (err) {
     if (err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "AbortError")) {
-      throw new Error("Verificación cancelada. Inténtalo de nuevo o entra con tu correo.");
+      throw new ErrorCancelacionBiometria();
     }
     if (err instanceof DOMException && err.name === "InvalidStateError") {
       throw new Error("La huella guardada ya no es válida en este dispositivo. Vuelve a activarla en Ajustes.");

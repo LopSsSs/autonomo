@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   biometriaDisponible,
   detectarProveedorDesdeIdentidades,
+  ErrorCancelacionBiometria,
+  esCancelacionBiometria,
+  guardarCredencialNavegador,
   leerConfigBiometria,
   sesionBiometricaDesbloqueada,
+  soporteWebAuthn,
 } from "@/lib/auth/biometria";
 
 describe("biometría WebAuthn", () => {
@@ -21,8 +25,16 @@ describe("biometría WebAuthn", () => {
   });
 
   it("en entorno Node sin window devuelve false / null de forma segura", async () => {
+    expect(soporteWebAuthn()).toBe(false);
     expect(await biometriaDisponible()).toBe(false);
     expect(leerConfigBiometria()).toBeNull();
     expect(sesionBiometricaDesbloqueada("user-1")).toBe(false);
+    await expect(guardarCredencialNavegador("a@b.com", "secreto")).resolves.toBeUndefined();
+  });
+
+  it("distingue la cancelación biométrica de otros errores", () => {
+    expect(esCancelacionBiometria(new ErrorCancelacionBiometria())).toBe(true);
+    expect(esCancelacionBiometria(new Error("otro"))).toBe(false);
+    expect(esCancelacionBiometria(null)).toBe(false);
   });
 });

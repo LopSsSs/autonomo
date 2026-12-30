@@ -14,6 +14,7 @@ import {
   bloquearSesionBiometrica,
   descartarAvisoBiometria,
   detectarProveedorDesdeIdentidades,
+  esCancelacionBiometria,
   leerConfigBiometria,
   sesionBiometricaDesbloqueada,
   verificarBiometria,
@@ -39,6 +40,25 @@ export function BloqueoBiometrico() {
   const [error, setError] = React.useState<string | null>(null);
   const [mostrarAviso, setMostrarAviso] = React.useState(false);
   const [activando, setActivando] = React.useState(false);
+  const autoLanzadoRef = React.useRef(false);
+
+  const ejecutarVerificacion = React.useCallback(async (cfg: ConfigBiometria, automatico: boolean) => {
+    setError(null);
+    setVerificando(true);
+    try {
+      await verificarBiometria(cfg);
+      setBloqueado(false);
+    } catch (err) {
+      if (automatico && esCancelacionBiometria(err)) {
+        // Algunos navegadores móviles exigen un toque para abrir el sensor o el usuario cerró el diálogo:
+        // dejamos la pantalla lista con el botón grande de huella sin mostrar error alarmante.
+        return;
+      }
+      setError(err instanceof Error ? err.message : "No se pudo verificar tu huella.");
+    } finally {
+      setVerificando(false);
+    }
+  }, []);
 
   React.useEffect(() => {
     if (MODO_DEMO) return;
@@ -48,6 +68,10 @@ export function BloqueoBiometrico() {
       setConfig(guardada);
       if (!sesionBiometricaDesbloqueada(userId)) {
         setBloqueado(true);
+        if (!autoLanzadoRef.current) {
+          autoLanzadoRef.current = true;
+          void ejecutarVerificacion(guardada, true);
+        }
       }
       return;
     }
@@ -59,20 +83,11 @@ export function BloqueoBiometrico() {
     return () => {
       activo = false;
     };
-  }, [userId]);
+  }, [userId, ejecutarVerificacion]);
 
-  async function desbloquear() {
-    if (!config) return;
-    setError(null);
-    setVerificando(true);
-    try {
-      await verificarBiometria(config);
-      setBloqueado(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo verificar tu huella.");
-    } finally {
-      setVerificando(false);
-    }
+  function desbloquear() {
+    if (!config || verificando) return;
+    void ejecutarVerificacion(config, false);
   }
 
   async function cambiarCuenta() {
@@ -119,6 +134,18 @@ export function BloqueoBiometrico() {
             <p className="mt-1 text-sm font-medium">{empresa.razon_social}</p>
             <p className="text-xs text-muted-foreground">{email}</p>
           </div>
+          <button
+            type="button"
+            onClick={desbloquear}
+            disabled={verificando}
+            aria-label="Coloca tu huella para desbloquear"
+            className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-naranja-400/40 bg-naranja-500/15 text-naranja-300 transition hover:scale-105 hover:bg-naranja-500/25 active:scale-95 disabled:opacity-80"
+          >
+            <Fingerprint className={verificando ? "h-10 w-10 animate-pulse" : "h-10 w-10"} />
+          </button>
+          <p className="text-xs text-muted-foreground">
+            {verificando ? "Coloca tu huella en el sensor del móvil…" : "Toca el icono o el botón para desbloquear con tu huella."}
+          </p>
           <ErrorBox message={error} />
           <Button
             type="button"
